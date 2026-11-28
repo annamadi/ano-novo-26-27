@@ -167,14 +167,14 @@
       else throw r.error;
     });
     const has = (t, c) => !S[t][0] || c in S[t][0];
-    if (!has("recipes", "reviewed") || !has("ingredients", "paid") || !has("extras", "store") || !has("ingredients", "bought_by") || !has("ingredients", "can_freeze") || !has("recipes", "brought") || !has("recipe_items", "checked_by") || !has("ingredients", "bf") || !has("ingredients", "at_house") || !has("recipe_items", "kind")) needsSetup = true;
+    if (!has("recipes", "reviewed") || !has("ingredients", "paid") || !has("extras", "store") || !has("ingredients", "bought_by") || !has("ingredients", "can_freeze") || !has("recipes", "brought") || !has("recipe_items", "checked_by") || !has("ingredients", "bf") || !has("ingredients", "at_house") || !has("recipe_items", "kind") || !has("pendencias", "created_at")) needsSetup = true;
     applyQueue();
   }
   // ao voltar para o site: envia o que ficou na fila e busca o que os outros mudaram
   async function refresh() {
     if (!client) return;
     await flush();
-    try { needsSetup = noTrash = noComments = noPrivate = noBuys = false; await fetchAll(); render(false); } catch (e) { console.error(e); }
+    try { needsSetup = noTrash = noComments = noPrivate = noBuys = false; await fetchAll(); await loadSeen(); render(false); } catch (e) { console.error(e); }
   }
   async function loadAll() {
     if (client) {
@@ -318,8 +318,8 @@
     document.querySelectorAll("#sub button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === ui.tab ? "page" : "false"));
     const y = window.scrollY, shOld = view.querySelector(".sheet"), shY = shOld ? shOld.scrollTop : 0;
     revMap = unreviewed(); bulk.clear(); TOT = shopping();
-    view.innerHTML = (needsSetup ? `<p class="warn">Parte das novidades só salva depois que o banco for atualizado: rode, em ordem, os arquivos supabase/migration-02.sql a migration-12.sql que ainda não rodou.</p>` : "") +
-      ({ cfg: vCfg, start: vStart, menu: vMenu, recipes: vRecipes, home: vHome, shop: vShop, take: vTake, fun: vFun, pend: vPend, mine: vMine, help: vHelp, log: vLog }[ui.tab])() + (ui.find ? findSheet() : "");
+    view.innerHTML = (needsSetup ? `<p class="warn">Parte das novidades só salva depois que o banco for atualizado: rode, em ordem, os arquivos supabase/migration-02.sql a migration-13.sql que ainda não rodou.</p>` : "") +
+      ({ cfg: vCfg, start: vStart, menu: vMenu, recipes: vRecipes, home: vHome, shop: vShop, take: vTake, fun: vFun, pend: vPend, mine: vMine, help: vHelp, log: vLog }[ui.tab])() + (ui.find ? findSheet() : ui.notes ? notesSheet() : "");
     window.scrollTo(0, y);
     const shNew = view.querySelector(".sheet"); if (shNew) shNew.scrollTop = shY;
     document.body.classList.toggle("locked", !!shNew);
@@ -328,14 +328,14 @@
     view.querySelectorAll("input[placeholder]:not([aria-label])").forEach(i => { if (!i.closest("label")) i.setAttribute("aria-label", i.placeholder); });
     $("#top").innerHTML = ui.tab === "start" ? "" : header();
     const hs = ui.tab === "start" ? null : headStat(shopping());
-    $("#mini").innerHTML = ui.tab === "start" ? `<strong>Ano Novo 26/27</strong>${FINDBTN}` : hs ? `<button class="link home" data-go="start" aria-label="Ir para o início"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20h-5v-5H9v5H4z"/></svg></button><strong>${TITLE[ui.tab]}</strong>${hs.n ? `<span>${hs.d} de ${hs.n}</span>` : ""}<i style="width:${hs.n ? Math.round(100 * hs.d / hs.n) : 0}%"></i>${FINDBTN}` : "";
+    $("#mini").innerHTML = ui.tab === "start" ? `<strong>Ano Novo 26/27</strong>${bellBtn()}${FINDBTN}` : hs ? `<button class="link home" data-go="start" aria-label="Ir para o início"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20h-5v-5H9v5H4z"/></svg></button><strong>${TITLE[ui.tab]}</strong>${hs.n ? `<span>${hs.d} de ${hs.n}</span>` : ""}<i style="width:${hs.n ? Math.round(100 * hs.d / hs.n) : 0}%"></i>${bellBtn()}${FINDBTN}` : "";
     onScroll();
     if (ui.tab === "shop" && ui.q) { filterShop(); window.scrollTo(0, y); }   // a busca muda a altura da lista: repõe a rolagem depois dela
     if (ui.tab === "recipes" && ui.rq) filterRecipes();
     syncHistory();
   }
   // Botão "voltar" do celular: cada troca de tela (aba, receita aberta, janela do dia ou de filtros) vira um passo no histórico
-  const navSnap = () => JSON.stringify({ t: ui.tab, r: ui.rec || null, s: ui.sheet || null, f: !!ui.fsheet, b: ui.back || null, q: !!ui.find });
+  const navSnap = () => JSON.stringify({ t: ui.tab, r: ui.rec || null, s: ui.sheet || null, f: !!ui.fsheet, b: ui.back || null, q: !!ui.find, n: !!ui.notes });
   let navCur = null, navY = 0;
   function syncHistory() {
     const s = navSnap();
@@ -351,7 +351,7 @@
     const st = e.state; if (!st || !st.nav) return;
     let o; try { o = JSON.parse(st.nav); } catch { return; }
     if (!TABS.includes(o.t)) return;
-    ui.tab = o.t; ui.rec = o.r && get("recipes", o.r) ? o.r : null; ui.sheet = o.s && get("days", o.s) ? o.s : null; ui.fsheet = !!o.f; ui.back = o.b || null; ui.find = !!o.q;
+    ui.tab = o.t; ui.rec = o.r && get("recipes", o.r) ? o.r : null; ui.sheet = o.s && get("days", o.s) ? o.s : null; ui.fsheet = !!o.f; ui.back = o.b || null; ui.find = !!o.q; ui.notes = !!o.n;
     ui.open.delete("acct"); localStorage.setItem("an-tab", ui.tab);
     navCur = navSnap(); noDraft = true;
     render(true);
@@ -389,7 +389,7 @@
   function header() {
     const st = headStat(shopping()), pct = st.n ? Math.round(100 * st.d / st.n) : 0, C = 2 * Math.PI * 19;
     return `<div class="top-in">
-      <div class="top-row"><button class="link home" data-go="start" aria-label="Ir para o início"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20h-5v-5H9v5H4z"/></svg></button><span class="brand">Ano Novo 26/27</span><span class="tr-r">${FINDBTN}${acct()}</span></div>
+      <div class="top-row"><button class="link home" data-go="start" aria-label="Ir para o início"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20h-5v-5H9v5H4z"/></svg></button><span class="brand">Ano Novo 26/27</span><span class="tr-r">${bellBtn()}${FINDBTN}${acct()}</span></div>
       <div class="top-main"><div class="top-t"><h1>${TITLE[ui.tab]}</h1>
         <p class="status" aria-live="polite">${st.n && /^\d+ de \d+ /.test(st.text) ? `<b>${st.d}</b> de ${st.n} ${esc(st.text.replace(/^\d+ de \d+ /, "").replace(/\.$/, ""))}` : esc(st.text.replace(/\.$/, ""))}</p></div>
         ${st.n ? `<svg class="ring" viewBox="0 0 48 48" role="img" aria-label="${pct}% concluído"><circle cx="24" cy="24" r="19"/>${pct ? `<circle class="on" cx="24" cy="24" r="19" stroke-dasharray="${(C * pct / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 24 24)"/>` : ""}<text x="24" y="28.5" text-anchor="middle">${pct}%</text></svg>` : ""}</div>
@@ -918,10 +918,10 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     const sug = S.recipes.filter(r => key && (norm(r.name).includes(key) || key.includes(norm(r.name))));
     const others = S.recipes.filter(r => !sug.includes(r)).sort((a, b) => a.name.localeCompare(b.name, "pt"));
     const o = r => `<option value="${r.id}">${esc(r.name)}</option>`;
-    return `<li class="${p.done ? "done" : ""}" data-txt="${esc(norm(p.subject + " " + (p.detail || "")))}">
+    return `<li class="${p.done ? "done" : ""}" data-pid="${p.id}" data-txt="${esc(norm(p.subject + " " + (p.detail || "")))}">
       ${tick("pendencias", p.id, "done", p.done, "Resolvido: " + p.subject)}
       <div>${ui.open.has("ep-" + p.id) ? `<form class="pedit" data-form="edit-pend" data-id="${p.id}"><input name="subject" value="${esc(p.subject)}" required aria-label="Texto da pendência"><textarea name="detail" rows="${Math.min(8, Math.max(2, Math.ceil(String(p.detail || "").length / 34)))}" placeholder="Detalhe (opcional)" aria-label="Detalhe">${esc(p.detail)}</textarea><div><button class="btn">Salvar</button><button type="button" class="ghost" data-act="open" data-key="ep-${p.id}">Cancelar</button></div></form>`
-        : `<strong>${rich(p.subject)}</strong>${p.detail ? `<p>${rich(p.detail)}</p>` : ""}`}
+        : `<strong>${rich(p.subject)}</strong>${p.detail ? `<p>${rich(p.detail)}</p>` : ""}${p.author ? `<small class="pby">${esc(p.author)}${fmtWhen(p.created_at) ? ", " + fmtWhen(p.created_at) : ""}</small>` : ""}`}
         ${noComments ? area("pendencias", p.id, "answer", p.answer, p.kind === "Dúvida" ? "Resposta" : "Comentário") : thread(p)}
         <div class="pacts">${noComments ? "" : `<button class="ghost" data-act="open" data-key="cm-${p.id}" aria-expanded="${ui.open.has("cm-" + p.id)}">${ui.open.has("cm-" + p.id) ? "Fechar" : "Comentar"}</button>`}${!hasCol("pendencias", "recipe_id") ? "" : inRecipe ? `<button class="ghost" data-act="pend-out" data-id="${p.id}" aria-label="Tirar da receita">Desvincular</button>`
           : `<button class="ghost" data-act="open" data-key="lk-${p.id}" aria-expanded="${ui.open.has("lk-" + p.id)}" aria-label="Vincular a uma receita">Vincular</button>`}
@@ -1113,10 +1113,65 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       <div id="find-out">${findOut()}</div>
     </section>`;
   }
+  // avisos (sininho): comentários e dúvidas que outra pessoa escreveu.
+  // "Visto" é uma data por pessoa (tabela an_seen, com cópia no aparelho): o que chegou depois dela é novo. Abrir o sininho marca tudo como visto.
+  const BELL_D = `<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2.2H4.4zM10 21a2.2 2.2 0 0 0 4 0"/>`;
+  const NOTE_MAX = 40;
+  let seenDb = 0, noSeen = false, userId = null;
+  const seenKey = () => "an-visto-" + (client ? norm(who) : "local");
+  const seenLocal = () => { try { return Number(localStorage.getItem(seenKey())) || 0; } catch { return 0; } };
+  // quem nunca abriu o sininho vê como novo o que chegou na última semana
+  const seenAt = () => Math.max(seenLocal(), seenDb) || Date.now() - 7 * 864e5;
+  async function loadSeen() {
+    if (!client) return;
+    try { const r = await client.from(PREFIX + "seen").select("at").maybeSingle(); noSeen = !!r.error; if (r.data) seenDb = Math.max(seenDb, Date.parse(r.data.at) || 0); } catch { /* fica com a cópia do aparelho */ }
+  }
+  function markSeen() {
+    const now = Date.now(); seenDb = Math.max(seenDb, now);
+    try { localStorage.setItem(seenKey(), String(now)); } catch { /* sem armazenamento: vale só nesta visita */ }
+    if (client && !noSeen && userId) client.from(PREFIX + "seen").upsert({ user_id: userId, at: new Date(now).toISOString() }).then(r => { if (r.error) console.error(r.error); }, () => {});
+  }
+  function notices() {
+    const me = norm(myName()), re = mentionRe(), out = [];
+    const tags = t => !!me && !!re && [...String(t || "").matchAll(re)].some(m => norm(m[1]) === me);
+    for (const c of S.comments) {
+      const p = get("pendencias", c.pend_id), t = Date.parse(c.created_at);
+      if (p && t && c.author && norm(c.author) !== me) out.push({ t, who: c.author, text: c.body, p, reply: true, me: tags(c.body) });
+    }
+    for (const p of S.pendencias) {
+      const t = Date.parse(p.created_at);
+      if (t && p.author && norm(p.author) !== me) out.push({ t, who: p.author, text: [p.subject, p.detail].filter(Boolean).join(". "), p, reply: false, me: tags(p.subject + " " + (p.detail || "")) });
+    }
+    return out.sort((a, b) => b.t - a.t);
+  }
+  function bellBtn() {
+    const s = seenAt(), l = notices().filter(n => n.t > s), me = l.filter(n => n.me).length, n = l.length;
+    const label = !n ? "Avisos" : me ? `Avisos: ${me === 1 ? "1 marca você" : me + " marcam você"}, ${n} ${n === 1 ? "novo" : "novos"} no total` : `Avisos: ${n} ${n === 1 ? "novo" : "novos"}`;
+    return `<button class="findbtn bellbtn${me ? " at" : n ? " new" : ""}" data-act="notes" data-v="1" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${BELL_D}</svg>${n ? `<b>${me || n}</b>` : ""}</button>`;
+  }
+  function notesSheet() {
+    const since = ui.noteSince || seenAt(), list = notices().slice(0, NOTE_MAX);
+    const row = n => {
+      const rec = n.p.recipe_id && get("recipes", n.p.recipe_id), what = n.me ? "marcou você" : n.reply ? "comentou" : "abriu uma dúvida";
+      const where = n.reply ? cut(n.p.subject || n.p.detail, 60) : rec ? rec.name : "";
+      return `<li class="${n.me ? "me" : ""}"><button class="rowlink" data-act="note-go" data-id="${n.p.id}"><span class="nh"><b>${esc(n.who)}</b> ${what}${where ? ` em ${esc(where)}` : ""}</span><span class="nt">${esc(cut(n.text, 150))}</span><small>${fmtWhen(n.t)}</small></button></li>`;
+    };
+    const fresh = list.filter(n => n.t > since).sort((a, b) => (b.me - a.me) || (b.t - a.t)), old = list.filter(n => n.t <= since);
+    const grp = (title, l) => l.length ? `<h3>${title} <small>${l.length}</small></h3><ul class="plain notes">${l.map(row).join("")}</ul>` : "";
+    return `<div class="sheet-bg" data-act="notes" data-v=""></div>
+    <section class="sheet find" role="dialog" aria-modal="true" aria-label="Avisos">
+      <header><h2>Avisos</h2><button class="btn" id="sheet-x" data-act="notes" data-v="">Fechar</button></header>
+      ${list.length ? grp("Novos", fresh) + grp(fresh.length ? "Anteriores" : "Já vistos", old) : `<p class="empty">Nenhum aviso ainda. Quando outra pessoa comentar ou abrir uma dúvida, aparece aqui.</p>`}
+      <p class="hint">Para chamar alguém, escreva @ e o nome da pessoa no comentário: ela recebe o aviso em destaque.</p>
+    </section>`;
+  }
+  function flashPend(id) {
+    requestAnimationFrame(() => { const li = [...view.querySelectorAll("li[data-pid]")].find(l => l.dataset.pid === id); if (!li) return; li.scrollIntoView({ block: "center" }); li.classList.add("flash"); setTimeout(() => li.classList.remove("flash"), 2200); });
+  }
   // histórico de alterações: quem grava é o banco (migration-11); o site só lê, quando a tela abre
   const LOG_F = { name: "nome", unit: "unidade", sector: "seção", when_buy: "momento da compra", buy_hint: "dica de compra", bought: "comprado", from_home: "leva de casa", owner: "responsável", note: "observação", store: "loja", paid: "valor pago", bought_by: "quem pagou", hint_qty: "quantidade de compra", can_freeze: "pode congelar", bf: "Black Friday", at_house: "já tem na casa",
     block: "tipo", serves: "serve", weekly: "semana toda", notes: "notas", prep: "modo de preparo", reviewed: "conferida", reviewed_by: "conferida por", brought: "levada pronta", brought_done: "separada", qty: "quantidade", suggested: "sugestão da IA", veg: "vegetariano", checked_by: "conferido por", kind: "grupo",
-    date: "data", people: "pessoas", veg_guest: "tem vegetariano", breakfast: "café da manhã", veg_option: "opção vegetariana", subject: "assunto", detail: "texto", answer: "resposta", done: "resolvido", recipe_id: "receita", ingredient_id: "ingrediente", day_id: "dia", pend_id: "pendência", activity_id: "atividade", grp: "lista", item: "item", buy: "precisa comprar", body: "texto", author: "autor" };
+    date: "data", people: "pessoas", veg_guest: "tem vegetariano", breakfast: "café da manhã", veg_option: "opção vegetariana", subject: "assunto", detail: "texto", answer: "resposta", done: "resolvido", recipe_id: "receita", ingredient_id: "ingrediente", day_id: "dia", pend_id: "pendência", activity_id: "atividade", grp: "lista", item: "item", buy: "precisa comprar", body: "texto", author: "autor", created_at: "criado em" };
   const LOG_REF = { recipe_id: "recipes", ingredient_id: "ingredients", activity_id: "activities", pend_id: "pendencias", day_id: "days" };
   const LOG_T = [["recipes", "Receitas"], ["recipe_items", "Ingredientes das receitas"], ["ingredients", "Compras"], ["menu", "Cardápio"], ["days", "Dias"], ["pendencias", "Pendências"], ["comments", "Comentários"], ["extras", "Levar e atividades"], ["buys", "Compras registradas"], ["activities", "Atividades"], ["people", "Pessoas"]];
   const LOG_N = 150;
@@ -1232,7 +1287,8 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       ${row(`<span class="vflag miss">${LEAF_H}falta vegetariana</span>`, "O dia tem alguém vegetariano e nenhum prato atende. Vira <q>a conferir</q> quando existe uma opção, e <q>ok</q> depois que ela é conferida.")}
       ${row(`<i class="qdot"></i>`, "Em Compras: a quantidade vem de uma receita que ainda não foi conferida e pode mudar.")}
       ${row(`<svg class="shico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>`, "No alto de todas as telas: procura item, receita ou pendência pelo nome e leva a qualquer tela.")}
-      ${row(`<b class="mention">@Nome</b>`, "Num comentário, escreva @ e o nome de alguém do grupo para avisar a pessoa.")}
+      ${row(`<svg class="shico" viewBox="0 0 24 24" aria-hidden="true">${BELL_D}</svg>`, "No alto de todas as telas: avisa quando outra pessoa comenta ou abre uma dúvida. O número fica dourado quando marcaram você.")}
+      ${row(`<b class="mention">@Nome</b>`, "Num comentário, escreva @ e o nome de alguém do grupo. A pessoa recebe um aviso em destaque no sininho.")}
     </dl>
     <p class="hint">Apagou algo sem querer? Fica 7 dias na lixeira, em Ajustes. Para qualquer outra dúvida, crie uma pendência.</p>
     ${installBox()}`;
@@ -1292,7 +1348,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     const tile = (tab, sec, title, big, small, sub, cls = "", alert = "") => `<button class="tile ${cls}" data-go="${tab}" data-sec="${sec}"><span class="tile-t">${title}</span><span class="tile-n">${big}<i>${small}</i></span><span class="tile-s">${sub}</span>${alert}${typeof small === "string" && small[0] === "/" && Number(small.slice(1)) ? `<span class="tile-bar" aria-hidden="true"><i style="width:${Math.round(100 * big / Number(small.slice(1)))}%"></i></span>` : ""}</button>`;
     const waves = [0, 1, 2, 3, 4, 5, 6].map(k => { const y = 10 + k * 12, a = k % 2 ? 7 : -7; return `<path d="M-20 ${y} C 60 ${y + a}, 140 ${y - a}, 220 ${y} S 380 ${y + a}, 460 ${y} S 620 ${y - a}, 700 ${y} S 860 ${y + a}, 940 ${y}"/>`; }).join("");
     return `<section class="hero">
-      <div class="top-row"><span class="hbrand"><b>Ano Novo 26/27</b><small>${days.length ? (f => `${f(days[0].date)} a ${f(days[days.length - 1].date)}`)(d => { const [, m, dd] = d.split("-").map(Number); return `${dd} de ${["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"][m - 1]}`; }) : ""}</small></span><span class="tr-r">${FINDBTN}${acct()}</span></div>
+      <div class="top-row"><span class="hbrand"><b>Ano Novo 26/27</b><small>${days.length ? (f => `${f(days[0].date)} a ${f(days[days.length - 1].date)}`)(d => { const [, m, dd] = d.split("-").map(Number); return `${dd} de ${["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"][m - 1]}`; }) : ""}</small></span><span class="tr-r">${bellBtn()}${FINDBTN}${acct()}</span></div>
       ${n === null ? "" : n > 0 ? `<p class="count"><b>${n}</b><span>${n === 1 ? "dia para" : "dias para"}<br>a viagem</span></p>` : `<p class="count"><b>Já</b><span>estamos<br>na viagem</span></p>`}
       <svg class="waves7" viewBox="0 0 900 96" preserveAspectRatio="none" aria-hidden="true">${waves}</svg>
     </section>
@@ -1491,7 +1547,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     const b = view.querySelector(`[data-act="sheet-day"][data-id="${id}"]`); if (b) b.focus();   // devolve o foco ao dia de origem
   }
   document.addEventListener("click", e => { if (ui.open.has("acct") && !e.target.closest(".acctbox")) { ui.open.delete("acct"); render(true); } }, true);
-  document.addEventListener("keydown", e => { if (e.key !== "Escape" || sugFor) return; if (ui.open.has("acct")) { ui.open.delete("acct"); return render(true); } if (ui.find) { ui.find = false; render(true); } else if (ui.sheet) closeSheet(); else if (ui.fsheet) { ui.fsheet = false; render(true); } });
+  document.addEventListener("keydown", e => { if (e.key !== "Escape" || sugFor) return; if (ui.open.has("acct")) { ui.open.delete("acct"); return render(true); } if (ui.find || ui.notes) { ui.find = ui.notes = false; render(true); } else if (ui.sheet) closeSheet(); else if (ui.fsheet) { ui.fsheet = false; render(true); } });
 
   // Sugestões próprias: o <datalist> do navegador não abre no Android.
   const SUG_UNITS = ["g", "kg", "ml", "L", "un", "xícara", "colher de sopa", "lata", "pacote", "maço", "garrafa", "caixa"];
@@ -1611,7 +1667,13 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     else if (act === "clear-rec") { ui.rBlock = ui.rIn = ui.rRev = ""; render(true); }
     else if (act === "clear-take") { ui.tWho = ui.tStatus = ""; render(true); }
     else if (act === "fsheet") { ui.fsheet = !!el.dataset.v; render(true); const x = document.getElementById("sheet-x"); if (x) x.focus(); else { const b = view.querySelector(".fbtn"); if (b) b.focus(); } }
-    else if (act === "find") { ui.find = !!el.dataset.v; if (ui.find) { ui.fq = ""; ui.sheet = null; ui.fsheet = false; ui.open.delete("acct"); } render(true); const q = document.getElementById("find-q"); if (q) q.focus(); }
+    else if (act === "notes") {
+      ui.notes = !!el.dataset.v;
+      if (ui.notes) { ui.noteSince = seenAt(); markSeen(); ui.find = false; ui.sheet = null; ui.fsheet = false; ui.open.delete("acct"); }
+      render(true); const x = document.getElementById("sheet-x"); if (x && ui.notes) x.focus();
+    }
+    else if (act === "note-go") { ui.pStatus = ""; ui.pRec = ""; ui.pMe = false; go("pend"); flashPend(el.dataset.id); }
+    else if (act === "find") { ui.find = !!el.dataset.v; if (ui.find) { ui.notes = false; ui.fq = ""; ui.sheet = null; ui.fsheet = false; ui.open.delete("acct"); } render(true); const q = document.getElementById("find-q"); if (q) q.focus(); }
     else if (act === "find-go") {
       const k = el.dataset.k, v = el.dataset.v || "";
       const clearShop = () => { ui.fWho = ui.fStatus = ui.fRev = ui.fSector = ui.fStore = ui.fWhen = ui.fType = ui.fNoQty = ""; ui.q = ""; };
@@ -1653,6 +1715,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       if (f.dataset.item) { ui.open.delete("q-" + f.dataset.item); toast("Dúvida aberta. Ela aparece no fim da receita e em Pendências."); }
       const row = { id: uid(), kind: "Dúvida", subject: (f.dataset.about ? f.dataset.about + ": " : "") + v("subject"), detail: f.querySelector('[name="detail"]') ? v("detail") : "", answer: "", done: false, pos: nextPos("pendencias") };
       if (f.dataset.recipe) row.recipe_id = f.dataset.recipe;
+      if (hasCol("pendencias", "created_at")) { row.author = myName(); row.created_at = new Date().toISOString(); }
       add("pendencias", row);
     } else if (kind === "add-private") {
       add("private", { id: uid(), item: v("item"), done: false, pos: nextPos("private") });
@@ -1696,7 +1759,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     if (t === "plano") t = localStorage.getItem("an-plano") || "menu";
     if (!TABS.includes(t)) t = "start";
     if (t === "log") ui.log = null;   // relê o histórico a cada visita
-    ui.find = false;
+    ui.find = ui.notes = false;
     ui.tab = t; localStorage.setItem("an-tab", t); ui.back = null; ui.sheet = null; ui.fsheet = false; ui.rec = null; ui.open.delete("acct");
     [...ui.open].filter(k => /^(q-|ep-|ec-|lk-|bulk-|add-|new)/.test(k)).forEach(k => ui.open.delete(k));
     [...ui.open].filter(k => /^(cm-|x-|ed-|ai-)/.test(k)).forEach(k => ui.open.delete(k));
@@ -1707,7 +1770,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
 
   /* ---------- início ---------- */
   async function start() {
-    try { await loadAll(); } catch (err) { console.error(err); $("#app").hidden = false; view.innerHTML = `<p class="empty">Não foi possível carregar os dados. Recarregue a página; se continuar, confira se o projeto do Supabase está ativo.</p>`; return; }
+    try { await loadAll(); await loadSeen(); } catch (err) { console.error(err); $("#app").hidden = false; view.innerHTML = `<p class="empty">Não foi possível carregar os dados. Recarregue a página; se continuar, confira se o projeto do Supabase está ativo.</p>`; return; }
     if (client && who && !needsSetup && !S.people.some(p => norm(p.name) === norm(who))) {
       const me = { id: uid(), name: who, pos: nextPos("people") }; S.people.push(me); persist("people", me);
     }
@@ -1724,7 +1787,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     if (CFG.supabaseUrl && CFG.supabaseKey && window.supabase) {
       client = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey);
       const { data } = await client.auth.getSession();
-      const setWho = u => { const n = ((u && u.email) || "").split("@")[0]; who = n ? n[0].toUpperCase() + n.slice(1) : ""; };
+      const setWho = u => { const n = ((u && u.email) || "").split("@")[0]; who = n ? n[0].toUpperCase() + n.slice(1) : ""; userId = (u && u.id) || null; };
       if (data.session) { setWho(data.session.user); return start(); }
       $("#login").hidden = false; $("#who").focus();
       $("#pw-show").addEventListener("click", e => { const p = $("#pw"), show = p.type === "password"; p.type = show ? "text" : "password"; e.currentTarget.textContent = show ? "Ocultar" : "Mostrar"; e.currentTarget.setAttribute("aria-pressed", show); });

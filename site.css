@@ -920,3 +920,20 @@ li.flash { animation: row-flash 2.2s ease-out; }
 .buylist .x { margin-left: auto; }
 .partq { font-weight: 700; color: var(--warn-ink); }
 .item.part .tick span { border-color: var(--gold); box-shadow: inset 0 -11px 0 var(--warn-bg); }
+
+/* avisos (sininho): número discreto para comentário novo, dourado quando marcaram a pessoa */
+.bellbtn { position: relative; }
+.bellbtn b { position: absolute; top: 3px; right: 1px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; display: grid; place-items: center; font: 700 .7rem/1 var(--body); background: var(--ink); color: #fff; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .8); }
+.bellbtn.at svg { fill: var(--gold-soft); }
+.bellbtn.at b { min-width: 21px; height: 21px; font-size: .8rem; background: var(--gold-soft); color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.mini .bellbtn { margin-left: auto; margin-right: -6px; }
+.mini .bellbtn + .findbtn { margin-left: 0; }
+.notes li { border-bottom: 1px solid var(--line); }
+.notes .rowlink { display: grid; gap: 2px; width: 100%; padding: 12px 0; }
+.notes .nh { font-size: .92rem; font-weight: 400; color: var(--muted); }
+.notes .nh b { font-weight: 700; color: var(--ink); }
+.notes .nt { font-weight: 500; overflow-wrap: anywhere; }
+.notes li.me { margin: 6px 0; border: 0; border-radius: 12px; background: var(--warn-bg); }
+.notes li.me .rowlink { padding: 12px 14px; }
+.notes li.me .nh, .notes li.me small { color: var(--warn-ink); }
+.pby { display: block; margin-top: 2px; font-size: .84rem; color: var(--muted); }
