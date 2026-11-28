@@ -328,7 +328,7 @@
     view.querySelectorAll("input[placeholder]:not([aria-label])").forEach(i => { if (!i.closest("label")) i.setAttribute("aria-label", i.placeholder); });
     $("#top").innerHTML = ui.tab === "start" ? "" : header();
     const hs = ui.tab === "start" ? null : headStat(shopping());
-    $("#mini").innerHTML = ui.tab === "start" ? `<strong>Ano Novo 26/27</strong>${bellBtn()}${FINDBTN}` : hs ? `<button class="link home" data-go="start" aria-label="Ir para o início"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20h-5v-5H9v5H4z"/></svg></button><strong>${TITLE[ui.tab]}</strong>${hs.n ? `<span>${hs.d} de ${hs.n}</span>` : ""}<i style="width:${hs.n ? Math.round(100 * hs.d / hs.n) : 0}%"></i>${bellBtn()}${FINDBTN}` : "";
+    $("#mini").innerHTML = ui.tab === "start" ? `<strong>Ano Novo 26/27</strong>${FINDBTN}${bellBtn()}` : hs ? `<button class="link home" data-go="start" aria-label="Ir para o início"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20h-5v-5H9v5H4z"/></svg></button><strong>${TITLE[ui.tab]}</strong>${hs.n ? `<span>${hs.d} de ${hs.n}</span>` : ""}<i style="width:${hs.n ? Math.round(100 * hs.d / hs.n) : 0}%"></i>${FINDBTN}${bellBtn()}` : "";
     onScroll();
     if (ui.tab === "shop" && ui.q) { filterShop(); window.scrollTo(0, y); }   // a busca muda a altura da lista: repõe a rolagem depois dela
     if (ui.tab === "recipes" && ui.rq) filterRecipes();
@@ -389,7 +389,7 @@
   function header() {
     const st = headStat(shopping()), pct = st.n ? Math.round(100 * st.d / st.n) : 0, C = 2 * Math.PI * 19;
     return `<div class="top-in">
-      <div class="top-row"><button class="link home" data-go="start" aria-label="Ir para o início"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20h-5v-5H9v5H4z"/></svg></button><span class="brand">Ano Novo 26/27</span><span class="tr-r">${bellBtn()}${FINDBTN}${acct()}</span></div>
+      <div class="top-row"><button class="link home" data-go="start" aria-label="Ir para o início"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20h-5v-5H9v5H4z"/></svg></button><span class="brand">Ano Novo 26/27</span><span class="tr-r">${FINDBTN}${bellBtn()}${acct()}</span></div>
       <div class="top-main"><div class="top-t"><h1>${TITLE[ui.tab]}</h1>
         <p class="status" aria-live="polite">${st.n && /^\d+ de \d+ /.test(st.text) ? `<b>${st.d}</b> de ${st.n} ${esc(st.text.replace(/^\d+ de \d+ /, "").replace(/\.$/, ""))}` : esc(st.text.replace(/\.$/, ""))}</p></div>
         ${st.n ? `<svg class="ring" viewBox="0 0 48 48" role="img" aria-label="${pct}% concluído"><circle cx="24" cy="24" r="19"/>${pct ? `<circle class="on" cx="24" cy="24" r="19" stroke-dasharray="${(C * pct / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 24 24)"/>` : ""}<text x="24" y="28.5" text-anchor="middle">${pct}%</text></svg>` : ""}</div>
@@ -1348,7 +1348,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     const tile = (tab, sec, title, big, small, sub, cls = "", alert = "") => `<button class="tile ${cls}" data-go="${tab}" data-sec="${sec}"><span class="tile-t">${title}</span><span class="tile-n">${big}<i>${small}</i></span><span class="tile-s">${sub}</span>${alert}${typeof small === "string" && small[0] === "/" && Number(small.slice(1)) ? `<span class="tile-bar" aria-hidden="true"><i style="width:${Math.round(100 * big / Number(small.slice(1)))}%"></i></span>` : ""}</button>`;
     const waves = [0, 1, 2, 3, 4, 5, 6].map(k => { const y = 10 + k * 12, a = k % 2 ? 7 : -7; return `<path d="M-20 ${y} C 60 ${y + a}, 140 ${y - a}, 220 ${y} S 380 ${y + a}, 460 ${y} S 620 ${y - a}, 700 ${y} S 860 ${y + a}, 940 ${y}"/>`; }).join("");
     return `<section class="hero">
-      <div class="top-row"><span class="hbrand"><b>Ano Novo 26/27</b><small>${days.length ? (f => `${f(days[0].date)} a ${f(days[days.length - 1].date)}`)(d => { const [, m, dd] = d.split("-").map(Number); return `${dd} de ${["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"][m - 1]}`; }) : ""}</small></span><span class="tr-r">${bellBtn()}${FINDBTN}${acct()}</span></div>
+      <div class="top-row"><span class="hbrand"><b>Ano Novo 26/27</b><small>${days.length ? (f => `${f(days[0].date)} a ${f(days[days.length - 1].date)}`)(d => { const [, m, dd] = d.split("-").map(Number); return `${dd} de ${["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"][m - 1]}`; }) : ""}</small></span><span class="tr-r">${FINDBTN}${bellBtn()}${acct()}</span></div>
       ${n === null ? "" : n > 0 ? `<p class="count"><b>${n}</b><span>${n === 1 ? "dia para" : "dias para"}<br>a viagem</span></p>` : `<p class="count"><b>Já</b><span>estamos<br>na viagem</span></p>`}
       <svg class="waves7" viewBox="0 0 900 96" preserveAspectRatio="none" aria-hidden="true">${waves}</svg>
     </section>

@@ -926,8 +926,8 @@ li.flash { animation: row-flash 2.2s ease-out; }
 .bellbtn b { position: absolute; top: 3px; right: 1px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; display: grid; place-items: center; font: 700 .7rem/1 var(--body); background: var(--ink); color: #fff; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .8); }
 .bellbtn.at svg { fill: var(--gold-soft); }
 .bellbtn.at b { min-width: 21px; height: 21px; font-size: .8rem; background: var(--gold-soft); color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
-.mini .bellbtn { margin-left: auto; margin-right: -6px; }
-.mini .bellbtn + .findbtn { margin-left: 0; }
+.mini .bellbtn { margin-left: 0; }
+.mini .findbtn:not(.bellbtn) { margin-right: -6px; }
 .notes li { border-bottom: 1px solid var(--line); }
 .notes .rowlink { display: grid; gap: 2px; width: 100%; padding: 12px 0; }
 .notes .nh { font-size: .92rem; font-weight: 400; color: var(--muted); }
