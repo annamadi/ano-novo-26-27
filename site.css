@@ -937,3 +937,17 @@ li.flash { animation: row-flash 2.2s ease-out; }
 .notes li.me .rowlink { padding: 12px 14px; }
 .notes li.me .nh, .notes li.me small { color: var(--warn-ink); }
 .pby { display: block; margin-top: 2px; font-size: .84rem; color: var(--muted); }
+
+/* ficha curta: o que a pessoa veio fazer primeiro; dados do item atrás de "Editar item" / "Mais opções" */
+.ifoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.ifoot .ghost { padding: 0; }
+.more .ifoot, .more .iedit-h, .more .wide { grid-column: 1 / -1; }
+.iedit { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--line); }
+.iedit-h { margin: 10px 0 0; font: 700 .84rem var(--body); color: var(--gold-deep); }
+.iedit-h small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.ibody .buys { margin-top: 8px; }
+.ckall { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 12px; padding: 10px 14px; border-radius: 12px; background: var(--mist); color: var(--ink); font-weight: 500; }
+.listacts { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 4px; }
+.listacts .ghost { padding: 0; font-size: .92rem; }
+.qdot { width: 8px; height: 8px; background: var(--gold); }
+.fld.brought { margin-top: 6px; }

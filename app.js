@@ -37,9 +37,9 @@
   const planSel = i => { const buy = !isHome(i) && !isAtHouse(i), w = realWhen(i) || "A definir";
     return `<label class="fld wide">Comprar ou levar<select data-act="plan" data-id="${i.id}">
     ${[...new Set(WHEN.slice(bfCol() ? 1 : 0).concat(buy ? w : []))].map(x => `<option value="w:${esc(x)}" ${buy && x === w ? "selected" : ""}>Comprar: ${esc(x.toLowerCase())}</option>`).join("")}
-    <option value="take" ${isHome(i) && !isAtHouse(i) ? "selected" : ""}>Responsável leva de casa</option>
-    ${hasHouse() ? `<option value="house" ${isAtHouse(i) ? "selected" : ""}>Já tem na casa</option>` : ""}</select></label>
-    ${buy && bfCol() && (bfLive() || isBF(i)) ? `<div class="fld wide">${chk("ingredients", i.id, "bf", isBF(i), "Tentar comprar na Black Friday (27/11)")}</div>` : ""}
+    <option value="take" ${isHome(i) && !isAtHouse(i) ? "selected" : ""}>Alguém traz de casa</option>
+    ${hasHouse() ? `<option value="house" ${isAtHouse(i) ? "selected" : ""}>A casa de lá já tem</option>` : ""}</select></label>
+    ${buy && bfCol() && bfLive() ? `<div class="fld wide">${chk("ingredients", i.id, "bf", isBF(i), "Tentar comprar na Black Friday (27/11)")}</div>` : ""}
     ${isHome(i) && !isAtHouse(i) && !i.owner ? `<p class="err wide">Falta definir quem leva.</p>` : ""}`; };
   const S = Object.fromEntries(TABLES.map(t => [t, []]));
   const ui = { tab: localStorage.getItem("an-tab") || "start", open: new Set(), group: "when_buy", fWho: "", fStatus: "", fRev: "", fSector: "", fStore: "", fWhen: "", fType: "", tWho: "", tStatus: "", mStatus: "", mSector: "", pStatus: "todo", pRec: "", rq: "", rBlock: "", rIn: "", rRev: "", q: "", me: "", menuView: localStorage.getItem("an-menu-view") || "list" };
@@ -216,7 +216,7 @@
     if (r.block === CAFE) { const n = S.days.filter(d => d.breakfast).length; return n ? { text: `${n} ${n === 1 ? "dia" : "dias"} com café`, idea: false } : { text: "nenhum dia com café marcado", idea: true }; }
     if (r.weekly) ds.unshift("semana toda");
     if (r.brought && ds.length) ds.push("levada pronta");
-    return ds.length ? { text: ds.join(", "), idea: false } : { text: "ideia, fora das compras", idea: true };
+    return ds.length ? { text: ds.join(", "), idea: false } : { text: "fora do cardápio", idea: true };
   }
   function shopping() {
     const counts = new Map(S.recipes.map(r => [r.id, r.brought ? 0 : recipeCount(r)]));
@@ -245,9 +245,9 @@
   const dayVeg = d => dayRecs(d).flatMap(r => r.block === VEG ? [r.name] : vegItems(r)).join(", ");
   // "ok" = tem alternativa e ela está conferida; "pend" = tem, mas falta conferir; "miss" = não tem
   const dayVegState = d => { const rs = dayRecs(d), any = rs.some(r => r.block === VEG || vegRows(r).length);
-    if (!any) return "miss"; if (!CK()) return "ok";
+    if (!any) return String(d.veg_option || "").trim() ? "pend" : "miss"; if (!CK()) return "ok";
     return rs.some(r => r.block === VEG ? isRev(r) : vegRows(r).some(isChk)) ? "ok" : "pend"; };
-  const vegTag = d => { const st = dayVegState(d); return st === "miss" ? `<span class="tag sug">falta opção vegetariana</span>` : `<span class="vegline ${st}">${LEAF}<span>${esc(dayVeg(d))}${st === "pend" ? " (a conferir)" : ""}</span></span>`; };
+  const vegTag = d => { const st = dayVegState(d); return st === "miss" ? `<span class="tag sug">falta opção vegetariana</span>` : `<span class="vegline ${st}">${LEAF}<span>${esc(dayVeg(d) || cut(d.veg_option, 60))}${st === "pend" ? " (a conferir)" : ""}</span></span>`; };
   // ingrediente -> receitas do cardápio que usam ele e ainda não foram conferidas
   function unreviewed() {
     const m = new Map();
@@ -434,7 +434,7 @@
   }
 
   /* listas: tudo que é comprar vai para Compras, tudo que é levar vai para Levar */
-  const GROUPS = { when_buy: "Momento", sector: "Seção", store: "Loja", owner: "Pessoa", type: "Comida ou item" };
+  const GROUPS = { when_buy: "Etapa da compra", sector: "Seção", store: "Loja", owner: "Pessoa", type: "Comida ou item" };
   const NONE = { when_buy: "A definir", sector: "Sem seção", store: "Sem loja definida", owner: "Sem responsável" };
   /* Compras por pessoa: cada linha de S.buys diz quem comprou (ou separou), quanto e quanto pagou; quantidade vazia = tudo.
      Sem linhas, vale a marca do item (bought/done). Com linhas, elas decidem: resolvido quando alguma é "tudo" ou a soma cobre o total das receitas.
@@ -486,8 +486,8 @@
         <select data-act="buy-set" data-id="${b.id}" data-f="who" aria-label="Quem">${payOpts(b.who, "Quem?")}</select>
         ${k === "i" ? `<label class="bq"><input data-act="buy-set" data-id="${b.id}" data-f="qty" value="${b.qty == null ? "" : esc(q(Number(b.qty) || 0))}" inputmode="decimal" placeholder="tudo" aria-label="Quantidade ${did.replace(/o$/, "a")}"><span>${esc(unit || "")}</span></label>` : ""}
         ${home ? "" : `<label class="paid">R$ <input data-act="buy-set" data-id="${b.id}" data-f="paid" value="${esc(numIn(b.paid))}" inputmode="decimal" placeholder="0,00" aria-label="Valor pago"></label>`}
-        <button class="x" data-act="buy-del" data-id="${b.id}" aria-label="Apagar esta linha">${TRASH}</button></li>`).join("")}</ul>` : `<p class="hint">Ninguém ainda. Marcar o item na lista registra tudo no seu nome; para registrar só uma parte, use o botão abaixo.</p>`}
-      <button class="btn sm" data-act="buy-add" data-k="${k}" data-id="${r.id}">${home ? "+ Registrar quem separou" : "+ Registrar compra"}</button></div>`;
+        <button class="x" data-act="buy-del" data-id="${b.id}" aria-label="Apagar esta linha">${TRASH}</button></li>`).join("")}</ul>` : `<p class="hint">Ninguém ainda. ${home ? "Separou" : "Comprou"} tudo? Marque o quadradinho do item na lista. Só uma parte? Use o botão abaixo e escreva quanto.</p>`}
+      <button class="btn sm" data-act="buy-add" data-k="${k}" data-id="${r.id}">${k === "i" && T > 0 && !st.done ? (st.rows.length ? "+ Outra parte" : home ? "Separei só uma parte" : "Comprei só uma parte") : home ? "+ Registrar quem separou" : "+ Registrar compra"}</button></div>`;
   }
   const nameOf = en => en.k === "x" ? en.r.item : en.r.name;
   const tableOf = en => en.k === "i" ? "ingredients" : en.k === "r" ? "recipes" : "extras";
@@ -547,7 +547,7 @@
       return `<section class="grp">
         <${tag} class="grp-h"><button class="chev" data-act="open" data-key="${esc(key)}" aria-expanded="${open}">
           <span class="grp-n">${esc(k)}</span><span class="grp-c">${d} de ${l.length}</span><span class="grp-m" aria-hidden="true"><i style="width:${Math.round(100 * d / l.length)}%"></i></span></button></${tag}>
-        ${open ? gtools(key, "Definir responsável do grupo", scope === "mb" || scope === "mt") : ""}
+        ${open ? gtools(key, "Pôr responsável nestes itens", scope === "mb" || scope === "mt") : ""}
         <ul class="shop xlist" data-closed="${open ? 0 : 1}" ${open ? "" : "hidden"}>${l.map(en => en.k === "i" ? vItem(en.r, tot.get(en.r.id), g) : en.k === "r" ? rRow(en.r) : xRow(en.r, g !== "origin")).join("")}</ul>
       </section>`;
     }).join("");
@@ -639,7 +639,7 @@
         return `<li class="${recipeCount(r) ? "" : "off"}"><button class="rowlink" data-act="open-recipe" data-id="${r.id}">${esc(r.name)}<small>${esc(st)}</small></button>${isRev(r) ? `<span class="tag ok">conferida</span>` : ""}
           <label class="sw"><input type="checkbox" data-act="weekly-sw" data-id="${r.id}" ${recipeCount(r) ? "checked" : ""} aria-label="${esc(r.name)}: está no cardápio"><span></span></label></li>`; }).join("")}</ul>`;
     }).join("")}
-    ${dinnerIdeas.length ? `<h2 class="mcat">Sugestões</h2>
+    ${dinnerIdeas.length ? `<h2 class="mcat">Ideias sem dia marcado</h2>
     <p class="hint">Jantares, acompanhamentos e opções vegetarianas sem dia marcado. Ficam fora das compras; para usar, abra a receita e marque um dia.</p>
     <ul class="plain">${dinnerIdeas.map(r => `<li><button class="rowlink" data-act="open-recipe" data-id="${r.id}">${esc(r.name)}</button></li>`).join("")}</ul>` : ""}
     ${ui.sheet ? daySheet(get("days", ui.sheet)) : ""}`;
@@ -723,27 +723,19 @@
     let body = "";
     if (open) bulk.set("r-" + r.id, { name: r.name, list: items.map(i => get("ingredients", i.ingredient_id)).filter(Boolean).map(x => ({ k: "i", r: x })) });
     if (open) body = `<div class="rbody">
-      ${flat === true ? "" : `<section class="rsec">
-${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum dia com café marcado no Cardápio.</p>` : `      <div class="fld">Quando entra no cardápio
-        <div class="daypick">${[...S.days].sort((a, b) => a.date.localeCompare(b.date)).map(d => { const L = dayLabel(d, true), on = S.menu.some(m => m.day_id === d.id && m.recipe_id === r.id);
-          return `<button type="button" class="dchip" data-act="toggle-day" data-r="${r.id}" data-d="${d.id}" aria-pressed="${on}" aria-label="${L.wk} ${L.dd} de ${L.mon}"><b>${L.dd}</b><small>${L.wk}</small></button>`; }).join("")}
-          <button type="button" class="dchip wide" data-act="weekly" data-id="${r.id}" data-v="${r.weekly ? 0 : 1}" aria-pressed="${!!r.weekly}">Semana toda</button></div>
-        ${r.weekly || S.menu.some(m => m.recipe_id === r.id) ? `<button type="button" class="ghost seecal" data-act="back">Ver no cardápio</button>` : `<span class="note">Sem nenhum dia marcado, a receita fica como ideia e não entra nas compras.</span>`}</div>`}
-      ${hasCol("recipes", "brought") ? `<div class="fld">${chk("recipes", r.id, "brought", r.brought, "Alguém leva pronto (os ingredientes saem das compras)")}
-        ${r.brought ? `<div class="pickwrap">${pickBtn(r.id, r.owner)}</div>${pickPanel("recipes", r.id, r.owner)}` : ""}</div>` : ""}
-      </section>`}
       <section class="rsec">${flat === true ? "" : `<h3>Ingredientes <small>${CK() && flat !== true && items.length ? `${items.filter(isChk).length} de ${items.length} conferidos` : items.length}</small></h3>`}
-      ${flat === true || !items.length ? "" : `<p class="hint">${CK() ? "Marque o que você conferiu (ingrediente e quantidade). Toque no nome para editar." : "Toque num ingrediente para editar."}</p>`}
+      ${flat === true || !items.length ? "" : `<p class="hint">${CK() ? "Marque o círculo do que você conferiu. Toque no nome para corrigir." : "Toque num ingrediente para editar."}</p>${CK() && items.some(x => x.suggested && !isChk(x)) ? `<p class="shoplegend" aria-hidden="true"><i class="qdot"></i>quantidade sugerida pela IA, ainda não conferida</p>` : ""}`}
       ${flat !== true && vegItems(r).length ? `<p class="vegline">${LEAF}<span>${esc(vegItems(r).join(", "))}</span></p>` : ""}
       <ul class="items">${items.map((it, idx) => {
         const g = get("ingredients", it.ingredient_id) || { name: "?", unit: "" };
         const sep = kinds.size > 1 && (idx === 0 || kOf(items[idx - 1]) !== kOf(it)) ? `<li class="ksep">${KIND_LABEL[kOf(it)]}</li>` : "";
         const more = ui.open.has(it.id), cp = cups(g, it.qty);
         const ck = CK() && flat !== true, by = checkers(it), mine = by.some(n => norm(n) === norm(who || "eu"));
-        const tg = `${ck ? (by.length ? "" : it.suggested ? `<span class="tag sug">sugestão da IA</span>` : `<span class="tag new">novo</span>`) : it.suggested && !r.reviewed && flat !== true ? `<span class="tag sug">sugestão, confirmar</span>` : ""}${it.veg === "conferir" ? `<span class="tag sug">conferir rótulo (vegetariano)</span>` : ""}${isAtHouse(g) ? `<span class="tag new">tem na casa</span>` : isHome(g) ? (g.owner ? `<span class="tag new">${esc(g.owner)} leva</span>` : `<span class="tag nov">leva de casa, sem responsável</span>`) : ""}`;
+        const sugDot = ck && !by.length && it.suggested ? `<i class="qdot" title="Sugestão da IA, ainda não conferida"></i><span class="sr">sugestão da IA: </span>` : "";
+        const tg = `${ck ? (by.length || it.suggested ? "" : `<span class="tag new">novo</span>`) : it.suggested && !r.reviewed && flat !== true ? `<span class="tag sug">sugestão, confirmar</span>` : ""}${it.veg === "conferir" ? `<span class="tag sug">conferir rótulo (vegetariano)</span>` : ""}${isAtHouse(g) ? `<span class="tag new">tem na casa</span>` : isHome(g) ? (g.owner ? `<span class="tag new">${esc(g.owner)} leva</span>` : `<span class="tag nov">leva de casa, sem responsável</span>`) : ""}`;
         const ckBtn = ck ? `<button class="ckb" data-act="check" data-id="${it.id}" aria-pressed="${by.length > 0}" aria-label="${mine || (by.length && by.every(n => norm(n) === "caderno")) ? "Tirar a conferência de" : by.length ? "Já conferido por outra pessoa. Conferir também" : "Conferi"} ${esc(g.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : "";
         if (!more) return `${sep}<li class="ro">${ckBtn}<button class="itro" data-act="open" data-key="${it.id}" aria-expanded="false" aria-label="Editar ${esc(g.name)}">
-          <span class="itn">${esc(g.name)}${it.veg === "sim" ? LEAF : ""}</span><b>${esc(fmtQty(it.qty, g.unit))}</b>
+          <span class="itn">${esc(g.name)}${it.veg === "sim" ? LEAF : ""}</span><b>${sugDot}${esc(fmtQty(it.qty, g.unit))}</b>
           ${cp || it.note || tg ? `<span class="itx">${cp ? `<small>${cp}</small>` : ""}${it.note ? `<small>${esc(it.note)}</small>` : ""}${tg}</span>` : ""}</button></li>`;
         return `${sep}<li class="it">
           <div class="ithead">${ckBtn}<button class="itro on" data-act="open" data-key="${it.id}" aria-expanded="true" aria-label="Fechar ${esc(g.name)}"><span class="itn">${esc(g.name)}${it.veg === "sim" ? LEAF : ""}</span><b>${esc(fmtQty(it.qty, g.unit))}</b></button></div>
@@ -757,21 +749,22 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
             ${hasCol("pendencias", "recipe_id") && !ui.open.has("q-" + it.id) ? `<button class="inl" data-act="open" data-key="q-${it.id}">Abrir dúvida</button>` : ""}</p>
           ${hasCol("pendencias", "recipe_id") && ui.open.has("q-" + it.id) ? `<form class="newrow qform" data-form="add-pend" data-recipe="${r.id}" data-about="${esc(g.name)}" data-item="${it.id}"><input name="subject" placeholder="Pergunte ou conteste (use @ para marcar alguém)" data-sug="mention" autocomplete="off" required aria-label="Dúvida sobre ${esc(g.name)}"><button class="btn">Enviar</button><button type="button" class="ghost" data-act="open" data-key="q-${it.id}">Cancelar</button></form>` : ""}` : tg ? `<div class="tags">${tg}</div>` : ""}
           ${more ? `<div class="more">
-            ${dens(g) ? `<label class="fld">Em xícaras${cp ? ` (hoje: ${cp})` : ""}<input data-act="cups" data-id="${it.id}" inputmode="decimal" placeholder="ex.: 1,5"></label>` : ""}
-            <label class="fld">Observação${inp("recipe_items", it.id, "note", it.note)}</label>
-            ${g.id ? `<label class="fld">Seção do mercado${inp("ingredients", g.id, "sector", secOf(g), 'data-sug="sectors" autocomplete="off"')}</label>
-            <label class="fld">Loja${inp("ingredients", g.id, "store", g.store, 'data-sug="stores" autocomplete="off" placeholder="Mercado, atacado, feira…"')}</label>
-            ${planSel(g)}` : ""}
-            ${g.id ? `<div class="fld">Responsável por este ingrediente<div class="pickwrap">${pickBtn(g.id, g.owner)}</div>${pickPanel("ingredients", g.id, g.owner)}</div>` : ""}
+            <label class="fld wide">Observação${inp("recipe_items", it.id, "note", it.note)}</label>
+            ${ui.open.has("mo-" + it.id) ? `${dens(g) ? `<label class="fld">Em xícaras${cp ? ` (hoje: ${cp})` : ""}<input data-act="cups" data-id="${it.id}" inputmode="decimal" placeholder="ex.: 1,5"></label>` : ""}
             ${hasCol("recipe_items", "kind") && flat !== true ? `<label class="fld">Grupo nesta receita<select data-act="set" data-t="recipe_items" data-id="${it.id}" data-f="kind"><option value="">Automático (${KIND_LABEL[autoK(it)]})</option>${KIND_LABEL.map(k => `<option ${it.kind === k ? "selected" : ""}>${k}</option>`).join("")}</select></label>` : ""}
             <label class="fld">Alternativa vegetariana?<select data-act="set" data-t="recipe_items" data-id="${it.id}" data-f="veg">
               <option value="" ${it.veg !== "sim" && it.veg !== "conferir" ? "selected" : ""}>Não marcado</option><option value="sim" ${it.veg === "sim" ? "selected" : ""}>Sim, é o que substitui a carne</option><option value="conferir" ${it.veg === "conferir" ? "selected" : ""}>Conferir rótulo</option></select></label>
-            <button class="btn sm done" data-act="open" data-key="${it.id}" aria-expanded="true">Fechar</button>
+            ${g.id ? `<p class="iedit-h wide">Compra deste ingrediente <small>vale para todas as receitas</small></p>
+            <label class="fld">Seção do mercado${inp("ingredients", g.id, "sector", secOf(g), 'data-sug="sectors" autocomplete="off"')}</label>
+            <label class="fld">Loja${inp("ingredients", g.id, "store", g.store, 'data-sug="stores" autocomplete="off" placeholder="Mercado, atacado, feira…"')}</label>
+            ${planSel(g)}
+            <div class="fld wide">Quem vai comprar ou levar<div class="pickwrap">${pickBtn(g.id, g.owner)}</div>${pickPanel("ingredients", g.id, g.owner)}</div>` : ""}` : ""}
+            <div class="ifoot wide"><button class="ghost" data-act="open" data-key="mo-${it.id}" aria-expanded="${ui.open.has("mo-" + it.id)}">${ui.open.has("mo-" + it.id) ? "Menos opções" : "Mais opções"}</button><button class="btn sm" data-act="open" data-key="${it.id}" aria-expanded="true">Fechar</button></div>
           </div>` : ""}
         </li>`;
       }).join("") || `<li class="empty">Sem ingredientes ainda.</li>`}</ul>
       <div class="itools"><button class="btn sm" data-act="open" data-key="add-${r.id}" aria-expanded="${ui.open.has("add-" + r.id)}">${ui.open.has("add-" + r.id) ? "Fechar" : flat === true ? "+ Item" : "+ Ingrediente"}</button>
-        ${flat === true ? "" : `<button class="ghost" data-act="copy-list" data-key="r-${r.id}">Copiar lista</button><button class="ghost" data-act="open" data-key="bulk-r-${r.id}">Responsável</button>`}</div>${flat === true ? "" : bulkPanel("r-" + r.id)}
+</div>
       ${!ui.open.has("add-" + r.id) ? "" : `<form class="additem" data-form="add-item" data-id="${r.id}">
         <input name="name" placeholder="${flat === true ? "Item" : "Ingrediente"}" data-sug="ings" autocomplete="off" required data-act="ing-hint">
         <input name="qty" placeholder="Qtd" inputmode="decimal">
@@ -781,8 +774,19 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
         <label class="secpick" hidden>Ingrediente novo. Seção do mercado <select name="sector"><option value="">Escolher…</option>${SECTORS.map(x => `<option>${esc(x)}</option>`).join("")}</select></label>
         ${flat === true ? "" : `<p class="hint">Xícara e colher de sopa de farinha, açúcar, manteiga, leite e parecidos são convertidas para g ou ml.</p>`}
       </form>`}
+      ${CK() && flat !== true && items.some(x => !isChk(x)) ? `<div class="ckall"><span>Leu a lista inteira e está tudo certo?</span><button class="btn sm" data-act="check-all" data-id="${r.id}">Conferi tudo</button></div>` : ""}
+      ${flat === true || !items.length ? "" : `<div class="listacts"><button class="ghost" data-act="copy-list" data-key="r-${r.id}">Copiar ingredientes</button><button class="ghost" data-act="open" data-key="bulk-r-${r.id}" aria-expanded="${ui.open.has("bulk-r-" + r.id)}">Uma pessoa compra tudo</button></div>${bulkPanel("r-" + r.id)}`}
+      ${flat !== true && hasCol("recipes", "brought") ? `<div class="fld brought">${chk("recipes", r.id, "brought", r.brought, "Alguém leva pronto (os ingredientes saem das compras)")}
+        ${r.brought ? `<div class="pickwrap">${pickBtn(r.id, r.owner)}</div>${pickPanel("recipes", r.id, r.owner)}` : ""}</div>` : ""}
       </section>
       ${flat === true ? "" : `<section class="rsec"><h3><label for="prep-${r.id}">Modo de preparo e notas</label></h3><textarea id="prep-${r.id}" data-act="set" data-t="recipes" data-id="${r.id}" data-f="prep" rows="${Math.min(12, Math.max(3, (r.prep || "").split("\n").length + 1))}" placeholder="Passos, dicas, quem faz">${esc(r.prep)}</textarea>${linkList(r.prep)}</section>`}
+      ${flat === true ? "" : `<section class="rsec">
+${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum dia com café marcado no Cardápio.</p>` : `      <div class="fld">Quando entra no cardápio
+        <div class="daypick">${[...S.days].sort((a, b) => a.date.localeCompare(b.date)).map(d => { const L = dayLabel(d, true), on = S.menu.some(m => m.day_id === d.id && m.recipe_id === r.id);
+          return `<button type="button" class="dchip" data-act="toggle-day" data-r="${r.id}" data-d="${d.id}" aria-pressed="${on}" aria-label="${L.wk} ${L.dd} de ${L.mon}"><b>${L.dd}</b><small>${L.wk}</small></button>`; }).join("")}
+          <button type="button" class="dchip wide" data-act="weekly" data-id="${r.id}" data-v="${r.weekly ? 0 : 1}" aria-pressed="${!!r.weekly}">Semana toda</button></div>
+        ${r.weekly || S.menu.some(m => m.recipe_id === r.id) ? `<button type="button" class="ghost seecal" data-act="back">Ver no cardápio</button>` : `<span class="note">Sem nenhum dia marcado, a receita fica como ideia e não entra nas compras.</span>`}</div>`}
+      </section>`}
       ${flat === true ? "" : `<section class="rsec">${doubtsBlock(r, "h3")}</section>`}
       ${CK() ? "" : `<div class="review ${r.reviewed ? "ok" : ""}">${r.reviewed
         ? `<span>Revisada${r.reviewed_by ? " por " + esc(r.reviewed_by) : ""}. Ingredientes e quantidades confirmados.</span><button class="ghost" data-act="review" data-id="${r.id}" data-v="0">Desfazer</button>`
@@ -797,7 +801,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
         <span class="rname">${esc(r.name)}</span>
         <span class="rmeta ${st.idea ? "idea" : ""}">${esc(st.text)}</span></span>
         ${qOpen ? `<span class="tag nov">${qOpen} ${qOpen === 1 ? "dúvida" : "dúvidas"}</span>` : ""}
-        ${r.brought ? `<span class="rprog ok" title="Levada pronta">pronta</span>` : CK() ? (n => items.length ? `<span class="rprog ${n === items.length ? "ok" : ""}" aria-label="${n} de ${items.length} ingredientes conferidos">${n}/${items.length}</span>` : `<span class="rprog none">sem itens</span>`)(items.filter(isChk).length) : (st.idea ? "" : isRev(r) ? `<span class="tag ok">conferida</span>` : `<span class="tag sug">a conferir</span>`)}
+        ${r.brought ? `<span class="rprog ok" title="Levada pronta">pronta</span>` : CK() ? (n => items.length ? `<span class="rprog ${n === items.length ? "ok" : ""}" aria-label="${n} de ${items.length} ingredientes conferidos">${n === items.length ? "conferida" : n ? `${n} de ${items.length}` : "a conferir"}</span>` : `<span class="rprog none">sem itens</span>`)(items.filter(isChk).length) : (st.idea ? "" : isRev(r) ? `<span class="tag ok">conferida</span>` : `<span class="tag sug">a conferir</span>`)}
       </button></article>`;
   }
 
@@ -811,7 +815,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     const shown = all.filter(en => passF(en, { who: ui.fWho, status: ui.fStatus, rev: ui.fRev, sector: ui.fSector, store: ui.fStore, when: ui.fWhen, type: ui.fType }) && (!ui.fNoQty || noQty(en)));
     const active = ["fWho", "fRev", "fSector", "fStore", "fWhen", "fType", "fNoQty"].filter(k => ui[k]).length;
     const paid = paidSum(all);
-    const FDEF = [["fWho", "Pessoa", people2()], ["fSector", "Seção", vals("sector").map(x => [x, x])], ["fWhen", "Momento", vals("when_buy").map(x => [x, x])], ["fStore", "Loja", vals("store").map(x => [x, x])],
+    const FDEF = [["fWho", "Pessoa", people2()], ["fSector", "Seção", vals("sector").map(x => [x, x])], ["fWhen", "Etapa da compra", vals("when_buy").map(x => [x, x])], ["fStore", "Loja", vals("store").map(x => [x, x])],
       ...(vals("type").length > 1 ? [["fType", "Comida ou item", vals("type").map(x => [x, x])]] : []), ["fRev", "Conferência", [["ok", "Já conferido"], ["todo", "A conferir"]]]];
     return `<div class="shopbar">
       <div class="srow"><input type="search" id="shop-q" placeholder="Buscar item" value="${esc(ui.q)}" aria-label="Buscar item">
@@ -828,9 +832,9 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
         ${active ? `<button class="ghost" data-act="clear-filters">Limpar filtros</button>` : ""}</div>
     </section>` : ""}
     ${paid || active || ui.fStatus ? `<p class="hint">${paid ? `R$ ${money.format(paid)} pagos até agora (${esc(paidBy(all))}). ` : ""}${active || ui.fStatus ? `Mostrando ${shown.length} de ${all.length} itens.` : ""}</p>` : ""}
-    ${shown.some(en => en.k === "i" && revMap.has(en.r.id)) ? `<p class="shoplegend" aria-hidden="true"><i class="qdot"></i>quantidade ainda a conferir</p>` : ""}
+    ${shown.some(en => en.k === "i" && revMap.has(en.r.id)) ? `<p class="shoplegend" aria-hidden="true"><i class="qdot"></i>quantidade de receita ainda não conferida</p>` : ""}
     ${groupList(shown, ui.group, tot, "h2", active || ui.fStatus ? "shopf" : "shop", !!(active || ui.fStatus)) || `<p class="empty">${all.length ? "Nenhum item com esses filtros." : "Nada para comprar: o cardápio está vazio."}</p>`}
-    <button class="btn sm addx" data-act="open" data-key="newbuy" aria-expanded="${ui.open.has("newbuy")}">${ui.open.has("newbuy") ? "Fechar" : "+ Compra que não é comida"}</button>
+    <button class="btn sm addx" data-act="open" data-key="newbuy" aria-expanded="${ui.open.has("newbuy")}">${ui.open.has("newbuy") ? "Fechar" : "+ Outro item para comprar"}</button>
     ${ui.open.has("newbuy") ? `<form class="newrow" data-form="add-extra" data-buy="1"><input name="item" placeholder="O que comprar" required><button class="btn">Adicionar</button></form>` : ""}
     <p class="hint">O que vem de casa fica na aba Levar. Itens de Levar e Entretenimento marcados com "Precisa comprar" aparecem aqui.</p>`;
   }
@@ -850,28 +854,28 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
           st.part ? `<span class="tag sug">falta ${esc(fmtQty(st.rest, i.unit))}</span>` : "",
           g !== "sector" && secOf(i) ? `<span class="tag ${SECTORS.includes(secOf(i)) ? "sec-" + SECTORS.indexOf(secOf(i)) : ""}">${esc(secOf(i))}</span>` : "",
           g !== "when_buy" && whenOf(i) && !isHome(i) ? `<span class="tag t-when">${esc(whenOf(i))}</span>` : "",
-          bfCol() && isBF(i) && !isHome(i) && whenOf(i) !== BF ? `<span class="tag t-when">era Black Friday</span>` : "",
           isFreeze(i) && !isHome(i) ? `<span class="tag t-frz">congelar</span>` : "",
           g !== "store" && i.store ? `<span class="tag t-store">${esc(i.store)}</span>` : ""].filter(Boolean);
           return open || t.length <= 2 ? t.join("") : t.slice(0, 2).join("") + `<span class="tag">+${t.length - 2}</span>`; })()}</span>
       </button>
       ${open ? `<div class="ibody">
-        <div class="grid2">
-          <label class="fld">Nome (muda em todas as receitas)${inp("ingredients", i.id, "name", i.name)}</label>
-          <label class="fld">Unidade${inp("ingredients", i.id, "unit", i.unit, 'data-sug="units" autocomplete="off"')}</label>
-          <label class="fld">Como comprar (embalagem)${inp("ingredients", i.id, "buy_hint", i.buy_hint)}${stale ? `<span class="stale">Escrito quando o total era ${esc(fmtQty(Number(i.hint_qty), i.unit))}. Atualize ou apague.</span>` : ""}</label>
-          <div class="fld">Responsável<div class="pickwrap">${pickBtn(i.id, i.owner)}</div>${pickPanel("ingredients", i.id, i.owner)}</div>
-          ${planSel(i)}
-          <label class="fld">Seção do mercado${inp("ingredients", i.id, "sector", secOf(i), 'data-sug="sectors" autocomplete="off"')}</label>
-          <label class="fld">Loja${inp("ingredients", i.id, "store", i.store, 'data-sug="stores" autocomplete="off" placeholder="Mercado, atacado, feira…"')}</label>
-        </div>
         ${buysBlock("i", i, e.qty, i.unit, isHome(i))}
-        ${isHome(i) || !hasCol("ingredients", "can_freeze") ? "" : chk("ingredients", i.id, "can_freeze", isFreeze(i), "Dá para comprar antes e congelar")}
-
+        <div class="fld">${isHome(i) ? "Quem vai levar" : "Quem vai comprar"}<div class="pickwrap">${pickBtn(i.id, i.owner)}</div>${pickPanel("ingredients", i.id, i.owner)}</div>
         <label class="fld">Observação${area("ingredients", i.id, "note", i.note, "Marca, tipo, onde achar")}</label>
         ${pend ? `<p class="uses warnline">Quantidade a conferir em: ${pend.map(esc).join(", ")}.</p>` : ""}
         <p class="uses">Usado em:</p>
         <ul class="useslist">${e.uses.map(u => `<li><button class="ghost" data-act="open-recipe" data-id="${u.id}">${esc(u.name)}</button><span>${esc(fmtQty(u.qty, i.unit))}${u.times > 1 ? " × " + u.times : ""}</span></li>`).join("")}</ul>
+        ${ui.open.has("ie-" + i.id) ? `<div class="iedit"><p class="iedit-h">Dados do item <small>valem para todas as receitas</small></p>
+        <div class="grid2">
+          <label class="fld">Nome${inp("ingredients", i.id, "name", i.name)}</label>
+          <label class="fld">Unidade${inp("ingredients", i.id, "unit", i.unit, 'data-sug="units" autocomplete="off"')}</label>
+          <label class="fld">Embalagem${inp("ingredients", i.id, "buy_hint", i.buy_hint)}${stale ? `<span class="stale">Escrito quando o total era ${esc(fmtQty(Number(i.hint_qty), i.unit))}. Atualize ou apague.</span>` : ""}</label>
+          ${planSel(i)}
+          <label class="fld">Seção do mercado${inp("ingredients", i.id, "sector", secOf(i), 'data-sug="sectors" autocomplete="off"')}</label>
+          <label class="fld">Loja${inp("ingredients", i.id, "store", i.store, 'data-sug="stores" autocomplete="off" placeholder="Mercado, atacado, feira…"')}</label>
+        </div>
+        ${isHome(i) || !hasCol("ingredients", "can_freeze") ? "" : chk("ingredients", i.id, "can_freeze", isFreeze(i), "Dá para comprar antes e congelar")}</div>` : ""}
+        <div class="ifoot"><button class="ghost" data-act="open" data-key="ie-${i.id}" aria-expanded="${ui.open.has("ie-" + i.id)}">${ui.open.has("ie-" + i.id) ? "Esconder dados do item" : "Editar item"}</button><button class="btn sm" data-act="open" data-key="${i.id}">Fechar</button></div>
       </div>` : (i.note ? `<p class="inote">${esc(i.note)}</p>` : "")}
     </li>`;
   }
@@ -1356,9 +1360,9 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     <div class="hbox"><div class="strip">${days.map(d => { const L = dayLabel(d, true), ds = S.menu.filter(m => m.day_id === d.id).sort(byPos).map(m => get("recipes", m.recipe_id)).filter(Boolean);
       return `<button class="sday ${d.veg_guest ? "veg" : ""}" data-act="goto-day" data-id="${d.id}"><span class="sd-h"><b>${L.dd}</b><span>${L.wk}</span></span>${ds.length ? byCat(ds).map(([b, l]) => b === "Jantar" ? `<em class="main">${esc(l.map(r => short(r.name)).join(", "))}</em>`
         : `<small class="cat">${esc(b)}</small><em>${esc(l.map(r => short(r.name)).join(", "))}</em>`).join("") : `<em class="none">sem prato</em>`}${d.veg_guest ? (st => `<span class="vflag ${st}">${LEAF_H}${st === "ok" ? "vegetariana ok" : st === "pend" ? "vegetariana a conferir" : "falta vegetariana"}</span>`)(dayVegState(d)) : ""}</button>`; }).join("")}</div>${MORE}</div>
-    ${next ? `<div class="nextbuy"><button class="nb-main" data-go="shop"><span>Próxima leva de compras</span><strong>${esc(next[0])}</strong><em>${next[1]} ${next[1] === 1 ? "item por comprar" : "itens por comprar"}</em></button>
-      ${todo.size ? `<button class="nb-sub chev" data-act="open" data-key="todo" aria-expanded="${ui.open.has("todo")}">Antes, conferir ${todo.size} ${todo.size === 1 ? "receita" : "receitas"}</button>` : `<span class="nb-ok">As receitas dessa leva já foram conferidas.</span>`}</div>
-    ${todo.size && ui.open.has("todo") ? `<ul class="plain">${[...todo].map(([id, c]) => `<li><button class="rowlink" data-act="open-recipe" data-id="${id}">${esc(get("recipes", id).name)}<small>${c} ${c === 1 ? "item" : "itens"} nessa leva</small></button></li>`).join("")}</ul>` : ""}` : ""}
+    ${next ? `<div class="nextbuy"><button class="nb-main" data-go="shop"><span>Próxima etapa de compras</span><strong>${esc(next[0])}</strong><em>${next[1]} ${next[1] === 1 ? "item por comprar" : "itens por comprar"}</em></button>
+      ${todo.size ? `<button class="nb-sub chev" data-act="open" data-key="todo" aria-expanded="${ui.open.has("todo")}">${todo.size} ${todo.size === 1 ? "receita dessa etapa ainda tem" : "receitas dessa etapa ainda têm"} quantidade estimada</button>` : `<span class="nb-ok">As receitas dessa etapa já foram conferidas.</span>`}</div>
+    ${todo.size && ui.open.has("todo") ? `<ul class="plain">${[...todo].map(([id, c]) => `<li><button class="rowlink" data-act="open-recipe" data-id="${id}">${esc(get("recipes", id).name)}<small>${c} ${c === 1 ? "item" : "itens"} nessa etapa</small></button></li>`).join("")}</ul>` : ""}` : ""}
     <div class="tiles">
       ${tile("shop", "compras", "Compras", cnt(buy, isDone), `/${buy.length}`, "itens comprados", "", noOwner(buyNo, buy.length))}
       ${tile("take", "levar", "Levar", cnt(take, isDone), `/${take.length}`, "itens separados", "", noOwner(takeNo, take.length))}
@@ -1632,7 +1636,9 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     else if (act === "buy-add") {
       const k = el.dataset.k, id = el.dataset.id, t = k === "i" ? "ingredients" : "extras", r = get(t, id); if (!r) return;
       const st = buyState(k, r, k === "i" ? (shopping().get(id) || {}).qty : 0);
-      newBuy(k, id, k === "i" && st.T > 0 ? round3(st.rest) : null); syncFlag(k, t, k === "i" ? "bought" : "done", r); render(true);
+      // item com total e ainda aberto: a linha nasce com 0 e o cursor na quantidade, para a pessoa escrever quanto pegou
+      const part = k === "i" && st.T > 0 && !st.done, nb = newBuy(k, id, part ? 0 : null); syncFlag(k, t, k === "i" ? "bought" : "done", r); render(true);
+      if (part) { const q = [...view.querySelectorAll('input[data-act="buy-set"][data-f="qty"]')].find(x => x.dataset.id === nb.id); if (q) { q.focus(); q.select(); } }
     }
     else if (act === "buy-del") {
       const b = get("buys", el.dataset.id); if (!b) return;
@@ -1658,6 +1664,11 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       const ph = n => norm(n) === "caderno", onlyPh = by.length > 0 && by.every(ph);
       // só o marcador da importação: o toque desmarca; com o meu nome: sai o meu nome e o marcador; senão entra o meu nome
       update("recipe_items", it.id, { checked_by: (onlyPh ? [] : has ? by.filter(n => norm(n) !== norm(me) && !ph(n)) : by.concat(me)).join(", ") }, true);
+    }
+    else if (act === "check-all") {
+      const me = who || "eu", l = S.recipe_items.filter(i => i.recipe_id === el.dataset.id && !isChk(i));
+      l.forEach(it => { it.checked_by = me; persistPatch("recipe_items", it.id, { checked_by: me }); });
+      render(true); toast(`${l.length} ${l.length === 1 ? "ingrediente conferido" : "ingredientes conferidos"} no seu nome.`);
     }
     else if (act === "review") update("recipes", el.dataset.id, { reviewed: el.dataset.v === "1", reviewed_by: el.dataset.v === "1" ? who : "" }, true);
     else if (act === "ui-set") { ui[el.dataset.f] = el.dataset.v; if (el.dataset.f === "menuView") localStorage.setItem("an-menu-view", el.dataset.v); render(true); }
@@ -1799,7 +1810,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
         const { data: auth, error } = await client.auth.signInWithPassword({ email: `${slug}@${CFG.loginDomain}`, password: $("#pw").value });
         btn.disabled = false; btn.textContent = "Entrar";
         if (!error) setWho(auth.user);
-        if (error) { $("#login-err").textContent = /invalid/i.test(error.message) ? "Username ou senha não conferem. Confira com o grupo e tente de novo." : "Não foi possível entrar. Confira a conexão e tente de novo."; return; }
+        if (error) { $("#login-err").textContent = /invalid/i.test(error.message) ? "Nome ou senha não conferem. Confira com o grupo e tente de novo." : "Não foi possível entrar. Confira a conexão e tente de novo."; return; }
         start();
       });
     } else start();
