@@ -951,3 +951,219 @@ li.flash { animation: row-flash 2.2s ease-out; }
 .listacts .ghost { padding: 0; font-size: .92rem; }
 .qdot { width: 8px; height: 8px; background: var(--gold); }
 .fld.brought { margin-top: 6px; }
+
+/* Início: contagem menor, "Para você" antes dos totais do grupo, passos na primeira visita */
+.count b { font-size: clamp(5rem, 27vw, 8rem); }
+.count span { font-size: 1.25rem; }
+.waves7 { height: 52px; margin-top: 12px; }
+.foryou { margin: 16px 0 18px; }
+#view .foryou h2, #view .intro h2, #view h2.grp-t { margin: 0 0 6px; font: 700 .84rem var(--body); color: var(--gold-deep); letter-spacing: 0; }
+#view h2.grp-t { margin-top: 18px; }
+.fy-row { width: 100%; display: flex; align-items: baseline; gap: 12px; padding: 12px 2px; min-height: 56px; background: none; border: 0; border-bottom: 1px solid var(--line); text-align: left; color: var(--ink); cursor: pointer; }
+.fy-row:first-of-type { border-top: 1px solid var(--line); }
+.fy-row:active { background: var(--mist); }
+.fy-row b { flex: none; min-width: 1.6ch; font: 500 2.1rem/1 var(--display); text-align: right; }
+.fy-row span { flex: 1; font-weight: 600; }
+.fy-none { margin: 0 0 8px; color: var(--muted); max-width: 52ch; }
+.fy-go { display: flex; flex-wrap: wrap; gap: 8px; }
+.intro { margin: 16px 0 4px; padding: 14px 16px; border-radius: 16px; background: var(--warn-bg); color: var(--warn-ink); }
+#view .intro h2 { color: var(--warn-ink); }
+.intro ol { margin: 0 0 10px; padding-left: 1.3em; display: grid; gap: 4px; font-weight: 500; color: var(--ink); }
+.intro div { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; }
+.intro .ghost { color: var(--warn-ink); padding: 0; }
+.fy-row.chev::after { transform: rotate(-45deg); margin: 0 4px 0 8px; align-self: center; color: var(--muted); }
+
+/* Minha lista como painel: dois cartões que abrem Compras e Levar já filtrados na pessoa */
+.dash { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 10px; }
+.dcard { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 14px 20px; border: 1px solid var(--line); border-radius: 16px; background: #fff; color: var(--ink); text-align: left; cursor: pointer; overflow: hidden; }
+.dcard:active { background: var(--mist); }
+.dc-n { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; margin-top: 6px; }
+.dc-n b { font: 500 3.2rem/.9 var(--display); }
+.dc-n i { font-style: normal; font-weight: 600; }
+.paste-in { display: grid; gap: 8px; margin-top: 10px; }
+.itools .btn + .btn { margin-right: auto; }
+.itools .btn:first-child { margin-right: 0; }
+
+/* ---------- listas enxutas (Compras e Levar): busca, dois filtros, grupos sempre abertos, uma linha por item ---------- */
+.plusbtn { flex: none; width: 48px; min-height: 48px; border: 1.5px solid var(--ink); border-radius: 12px; background: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.plusbtn svg, .gico svg, .lcopy svg, .iacts .btn svg, .chv { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.plusbtn[aria-expanded="true"] { background: var(--ink); color: #fff; }
+.plusbtn[aria-expanded="true"] svg { transform: rotate(45deg); }
+.shopbar .newrow { margin: 0; }
+.fchips2 { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.fchip { min-height: 40px; padding: 0 11px; border-radius: 99px; border: 1.5px solid var(--line); background: #fff; font-weight: 600; font-size: .88rem; cursor: pointer; white-space: nowrap; }
+.fchip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.fchips2 { flex-wrap: nowrap; }
+.fchips2 select.pill { width: auto; min-width: 0; min-height: 40px; margin: 0; font-size: .88rem; padding-right: 26px; flex: 0 1 132px; }
+section.grp { border-top: 0; margin-top: 0; padding-top: 0; }
+.shopbar { padding-bottom: 0; }
+.lsum { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; font-size: .92rem; color: var(--muted); }
+.lsum b { color: var(--ink); }
+.lcopy { display: inline-flex; align-items: center; gap: 5px; padding: 0; min-height: 40px; font-size: .92rem; }
+.lcopy svg { width: 16px; height: 16px; }
+.grp-h { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 10px 0 0; border-bottom: 1.5px solid var(--ink); }
+.grp-h .gico { flex: none; width: 40px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--gold-deep); display: grid; place-items: center; cursor: pointer; }
+.grp-h .gico svg { width: 18px; height: 18px; }
+.grp-h .gico[aria-expanded="true"] { color: var(--ink); }
+.item { padding: 2px 0; }
+.ob { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 99px; background: var(--ink); color: #fff; font: 700 .7rem var(--body); margin-left: 6px; vertical-align: 2px; text-decoration: none; }
+.ob.all { background: var(--mist); color: var(--muted); }
+.noown { color: var(--warn-ink); font-weight: 600; }
+.item .isub, .xmain .isub { font-size: .88rem; color: var(--muted); }
+.xmain { gap: 2px; }
+.xmain .rlink { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ltail { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; font-size: .95rem; color: var(--muted); cursor: pointer; }
+.ltail b { color: var(--ink); font-weight: 600; }
+.ltail[aria-expanded="true"] .chv { transform: rotate(90deg); }
+.chv { color: var(--muted); }
+
+/* ---------- ingrediente aberto na receita: só o que é desta receita ---------- */
+.ieq { margin: 6px 0 0; font-size: .88rem; color: var(--muted); }
+.it .fld.wide { margin-top: 8px; }
+.vegsw { margin-top: 6px; }
+.iacts { display: flex; align-items: center; gap: 16px; margin-top: 10px; flex-wrap: wrap; }
+.iacts .ghost { padding: 0; }
+.iacts .iclose { margin-left: auto; color: var(--muted); }
+.iacts .btn { display: inline-flex; align-items: center; gap: 6px; }
+.iacts .btn svg { width: 18px; height: 18px; }
+
+/* ---------- Dúvidas: uma página para a conversa ---------- */
+.pnew { margin-top: 4px; }
+.seg.ptab { display: grid; grid-template-columns: 1fr 1fr; margin: 10px 0 4px; }
+.ptab button { padding: 0 8px; white-space: nowrap; }
+.ptab b { margin-left: 6px; background: var(--gold); color: var(--ink); border-radius: 99px; padding: 0 7px; font-size: .8rem; }
+#view h2.plab { font: 700 .8rem/1.3 var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--gold-deep); margin: 20px 0 2px; }
+.plab small { letter-spacing: 0; }
+.pend li.prow2 { display: block; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; margin: 0; background: none; }
+.pend li.prow2.open { background: var(--mist); border-radius: 14px; border-bottom: 0; padding: 0 12px 10px; margin: 6px -8px; }
+.phead { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 12px 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.pend li .phead strong { padding: 0; font-size: 1.02rem; line-height: 1.3; }
+.pwhen { font-size: .8rem; color: var(--muted); white-space: nowrap; padding-top: 2px; }
+.plast { grid-column: 1 / -1; font-size: .93rem; color: var(--muted); }
+.plast b { color: var(--ink); font-weight: 600; }
+.pmeta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; font-size: .8rem; color: var(--muted); }
+.pend li.prow2.done .phead strong { color: var(--muted); text-decoration: line-through; }
+.pbody .pdet { margin: 0 0 6px; color: var(--ink); }
+.pbody .msg { background: #fff; }
+.pbody .cform { margin: 8px 0 0; }
+
+/* ---------- painel Minha lista: cartão de dúvidas ---------- */
+.seeing { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: .92rem; color: var(--muted); }
+.seeing select.pill { width: auto; min-height: 40px; margin: 0; padding-right: 30px; font-size: .92rem; color: var(--ink); }
+.dcard.wide { grid-column: 1 / -1; padding-bottom: 6px; gap: 0; align-items: stretch; cursor: default; }
+.drow { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; text-align: left; font-weight: 600; cursor: pointer; }
+.dtalk .tile-t + .drow { border-top: 0; }
+.drow b { font: 500 1.5rem var(--display); min-width: 24px; }
+.drow span { flex: 1; }
+.drow.zero { color: var(--muted); font-weight: 500; }
+
+/* ---------- 3ª leva: grupos que abrem e fecham, filtros das Dúvidas ---------- */
+.grp-h .gtog { flex: 1 1 auto; width: auto; min-width: 0; min-height: 48px; }
+.gtog .chv { transition: transform .15s; }
+.gtog[aria-expanded="true"] .chv { transform: rotate(90deg); }
+.grp-h:has(.gtog[aria-expanded="false"]) { border-bottom: 1px solid var(--line); margin-top: 0; }
+.recadd { margin: 4px 0 0; }
+.recadd .ghost { padding: 0; min-height: 44px; font-size: .95rem; }
+.recadd .newrow { margin-top: 0; }
+.seg.ptab { grid-template-columns: repeat(3, 1fr); }
+.ptab button { font-size: .9rem; padding: 0 4px; }
+.ptab small { margin-left: 5px; font-weight: 600; color: var(--muted); }
+.pexp { margin: 6px 0 0; }
+.pfilter { display: flex; gap: 6px; margin: 8px 0 0; }
+.pfilter select.pill { flex: 1 1 0; min-width: 0; width: auto; margin: 0; }
+#pend-q { margin-top: 8px; }
+.pgrp .hint { margin: 0 0 2px; }
+.item { grid-template-columns: 44px minmax(0, 1fr); }
+.ibody { min-width: 0; }
+.ifoot { flex-wrap: wrap; }
+.ifoot .ghost { text-align: left; }
+
+/* ---------- 4ª leva: item aberto de Compras ---------- */
+.ibody { padding: 10px 12px 12px; }
+.iuse { display: grid; }
+.iuse-r { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 2px 0; border: 0; background: none; text-align: left; font-size: .88rem; color: var(--muted); cursor: pointer; }
+.iuse-r span { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.iuse-r b { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.seg.iseg { display: grid; grid-template-columns: .82fr 1.06fr 1.12fr; margin: 10px 0 0; background: #fff; border: 1px solid var(--line); }
+.iseg button { min-height: 40px; padding: 0 2px; font-size: .86rem; letter-spacing: -.005em; white-space: nowrap; }
+.iseg button[aria-pressed="true"] { background: var(--ink); color: #fff; box-shadow: none; }
+.irow { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.iwho { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px 0 10px; border-radius: 99px; border: 1.5px solid var(--ink); background: var(--ink); color: #fff; font-weight: 600; font-size: .92rem; cursor: pointer; }
+.iwho.none { background: #fff; color: var(--ink); border-style: dashed; border-color: var(--muted); }
+.iwho svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ibody .fld { margin-top: 10px; }
+.imetab { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; width: 100%; min-height: 40px; margin-top: 8px; padding: 6px 0 0; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; font-size: .86rem; color: var(--muted); cursor: pointer; }
+.imetab u { color: var(--gold-deep); font-weight: 600; text-underline-offset: 3px; white-space: nowrap; }
+.ibody .iedit { margin-top: 4px; }
+.ibody .ifoot { margin-top: 8px; }
+/* "+ Receita" no título da categoria */
+.rb-h { display: flex; align-items: center; }
+.rb-h .chev { flex: 1 1 auto; width: auto; min-width: 0; }
+.rb-h .rb-add, .mcat .rb-add { flex: none; width: auto; min-height: 40px; display: inline-flex; align-items: center; gap: 4px; padding: 0 12px 0 8px; border: 1.5px solid var(--ink); border-radius: 99px; background: #fff; font: 600 .86rem var(--body); color: var(--ink); cursor: pointer; letter-spacing: 0; }
+.rb-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.rb-add[aria-expanded="true"] { background: var(--ink); color: #fff; }
+.mcat .rb-add { margin-left: auto; }
+form.recadd { margin: 8px 0; }
+
+/* ---------- 5ª leva: a mesma configuração de compra dentro do ingrediente da receita ---------- */
+.it .irow { margin-top: 8px; }
+.it .iedit .fld { margin-top: 8px; }
+.iuse-r .qdot { margin-right: 6px; }
+.mcat .rb-add { padding: 0 12px; }
+
+/* ---------- 6ª leva ---------- */
+.addhint { grid-column: 1 / -1; margin: 0; }
+
+/* ---------- 7ª leva: de onde vem, por receita ---------- */
+.iuse-r.off span, .iuse-r.off b { color: var(--muted); font-weight: 500; }
+.lqty { margin-left: 8px; font-weight: 700; }
+.additem .srcpick { grid-column: 1 / -1; width: 100%; }
+.iuse-r small { display: block; text-decoration: none; font-size: .8rem; color: var(--muted); }
+.additem .secpick { grid-column: 1 / -1; }
+
+
+/* ---------- ficha do ingrediente na receita: abas de verdade (Informação / Quem resolve) ---------- */
+.tabs { display: flex; gap: 4px; margin: 10px 0 0; align-items: flex-end; }
+.tab { flex: 1 1 0; min-width: 0; min-height: 50px; padding: 7px 12px 6px; display: grid; align-content: center; text-align: left; border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; background: rgba(22, 32, 42, .05); color: var(--muted); font: 600 .95rem/1.2 var(--body); cursor: pointer; }
+.tab small { font-weight: 400; font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab[aria-selected="true"] { background: #fff; color: var(--ink); cursor: default; position: relative; z-index: 1; margin-bottom: -1px; padding-bottom: 7px; box-shadow: inset 0 3px 0 var(--gold); }
+.tabpanel { background: #fff; border: 1px solid var(--line); border-radius: 0 12px 12px 12px; padding: 12px 12px 10px; }
+.tabpanel.second { border-radius: 12px 0 12px 12px; }
+.tabpanel .itedit { margin: 0; }
+.tabpanel .fld.wide { display: block; margin-top: 10px; }
+.tabpanel .fld select { width: 100%; margin-top: 4px; }
+.tabpanel .vegsw { margin-top: 6px; }
+.tabpanel .seg.iseg { margin-top: 0; background: var(--mist); border-color: transparent; }
+.tabpanel .itotal { margin: -2px 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.tabpanel .tnote { margin: 8px 0 0; font-size: .86rem; }
+.tabpanel .imetab { margin-top: 10px; }
+
+/* Compras e Levar: abas de situação (ainda falta, já comprado, tem na casa) */
+.seg.stabs { margin: 0; }
+.stabs button { min-height: 40px; font-size: .86rem; padding: 0 2px; white-space: nowrap; }
+.stabs small { margin-left: 4px; font-weight: 600; color: var(--muted); }
+.houselist li { gap: 12px; }
+.houselist .ghost { flex: none; font-size: .86rem; }
+/* compra dividida entre pessoas */
+.splitw { font-weight: 600; color: var(--warn-ink); }
+.allrec { margin-top: 10px; }
+
+/* perguntas antes de mudanças grandes: "tudo ou só a sua parte", "tudo ou só uma parte" */
+.askbox, .mvbox { display: grid; gap: 8px; margin: 6px 0 10px; padding: 12px; background: #fff; border: 1.5px solid var(--gold); border-radius: 12px; }
+.askbox p, .mvbox p { margin: 0; }
+.askbox .btn, .mvbox .btn { width: 100%; justify-content: center; }
+.askbox .ghost, .mvbox .ghost { justify-self: start; padding: 0; }
+.mvbox select { width: 100%; }
+#toast .link { margin-left: 8px; font-weight: 700; text-decoration: underline; }
+
+/* confirmação antes de "alguém traz" / "a casa já tem" na receita */
+.lpwho { display: flex; flex-wrap: wrap; gap: 8px; }
+.mvbox .lpwho .btn { width: auto; }
+.askbox, .mvbox { grid-template-columns: minmax(0, 1fr); }
+.askbox > *, .mvbox > * { grid-column: 1; }
+.it .mvbox .ghost, .it .askbox .ghost { grid-column: 1; grid-row: auto; justify-self: start; }
+/* quantidade solta em "alguém traz" / "a casa já tem": campo em cima, botão embaixo */
+.mvqrow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.mvqrow .bq { display: flex; align-items: center; gap: 6px; }
+.mvqrow .bq input { width: 5.5em; min-width: 5.5em; flex: none; }
+.partrow { margin: 4px 0 8px; }

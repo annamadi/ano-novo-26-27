@@ -7,7 +7,7 @@
   const OPTIONAL = new Set(["people", "activities", "trash", "comments", "private", "buys"]);
   const TABS = ["start", "menu", "recipes", "home", "fun", "shop", "take", "mine", "pend", "cfg", "help", "log"];
   const SEC = { start: "inicio", menu: "plano", recipes: "plano", home: "plano", fun: "plano", shop: "compras", take: "levar", mine: "minha", pend: "pend", cfg: "cfg", help: "cfg", log: "cfg" };
-  const TITLE = { start: "Início", menu: "Cardápio", recipes: "Receitas", home: "Casa", fun: "Entretenimento", shop: "Compras", take: "Levar", mine: "Minha lista", pend: "Pendências", cfg: "Ajustes", help: "Como funciona", log: "Histórico" };
+  const TITLE = { start: "Início", menu: "Cardápio", recipes: "Receitas", home: "Casa", fun: "Entretenimento", shop: "Compras", take: "Levar", mine: "Minha parte", pend: "Dúvidas", cfg: "Ajustes", help: "Como funciona", log: "Histórico" };
   const PREFIX = "an_";
   const LS_KEY = "ano-novo-2627";
   const VEG = "Opção vegetariana";
@@ -33,16 +33,8 @@
   const isHome = i => !!i.from_home || i.when_buy === HOME;
   const isAtHouse = i => !!i.at_house;   // já existe na casa alugada: não entra em compras nem em levar
   const hasHouse = () => !client || !S.ingredients[0] || "at_house" in S.ingredients[0];
-  // um campo só: comprar (e quando), alguém leva, ou já tem na casa
-  const planSel = i => { const buy = !isHome(i) && !isAtHouse(i), w = realWhen(i) || "A definir";
-    return `<label class="fld wide">Comprar ou levar<select data-act="plan" data-id="${i.id}">
-    ${[...new Set(WHEN.slice(bfCol() ? 1 : 0).concat(buy ? w : []))].map(x => `<option value="w:${esc(x)}" ${buy && x === w ? "selected" : ""}>Comprar: ${esc(x.toLowerCase())}</option>`).join("")}
-    <option value="take" ${isHome(i) && !isAtHouse(i) ? "selected" : ""}>Alguém traz de casa</option>
-    ${hasHouse() ? `<option value="house" ${isAtHouse(i) ? "selected" : ""}>A casa de lá já tem</option>` : ""}</select></label>
-    ${buy && bfCol() && bfLive() ? `<div class="fld wide">${chk("ingredients", i.id, "bf", isBF(i), "Tentar comprar na Black Friday (27/11)")}</div>` : ""}
-    ${isHome(i) && !isAtHouse(i) && !i.owner ? `<p class="err wide">Falta definir quem leva.</p>` : ""}`; };
   const S = Object.fromEntries(TABLES.map(t => [t, []]));
-  const ui = { tab: localStorage.getItem("an-tab") || "start", open: new Set(), group: "when_buy", fWho: "", fStatus: "", fRev: "", fSector: "", fStore: "", fWhen: "", fType: "", tWho: "", tStatus: "", mStatus: "", mSector: "", pStatus: "todo", pRec: "", rq: "", rBlock: "", rIn: "", rRev: "", q: "", me: "", menuView: localStorage.getItem("an-menu-view") || "list" };
+  const ui = { tab: localStorage.getItem("an-tab") || "start", open: new Set(), group: "sector", fWho: "", fStatus: "todo", fRev: "", fSector: "", fStore: "", fWhen: "", fType: "", tWho: "", tStatus: "todo", mStatus: "", mSector: "", pStatus: "todo", pRec: "", rq: "", rBlock: "", rIn: "", rRev: "", q: "", me: "", menuView: localStorage.getItem("an-menu-view") || "list" };
   if (!TABS.includes(ui.tab)) ui.tab = "start";
   let client = null, renderPending = false, needsSetup = false, noTrash = false, noComments = false, noPrivate = false, noBuys = false, TOT = new Map(), revMap = new Map();
 
@@ -56,11 +48,12 @@
   const byPos = (a, b) => (a.pos ?? 0) - (b.pos ?? 0);
   const nextPos = t => S[t].reduce((m, r) => Math.max(m, r.pos ?? 0), 0) + 1;
 
-  function toast(msg, undoId) {
-    const el = $("#toast"); el.textContent = msg;
+  function toast(msg, undoId, undoFn) {
+    const el = $("#toast"); el.textContent = msg; toast.undo = undoFn || null;
     if (undoId) el.insertAdjacentHTML("beforeend", ` <button class="link" data-act="restore" data-id="${undoId}">Desfazer</button>`);
+    else if (undoFn) el.insertAdjacentHTML("beforeend", ` <button class="link" data-act="undo-fn">Desfazer</button>`);
     el.classList.add("on");
-    clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), undoId ? 8000 : 3800);
+    clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), undoId || undoFn ? 10000 : 3800);
   }
   // a coluna existe no banco? (permite publicar o site antes de atualizar o banco)
   const hasCol = (t, c) => !client || !S[t][0] || c in S[t][0];
@@ -124,7 +117,7 @@
   }
   function add(table, row, force = true) { S[table].push(row); persist(table, row); render(force); return row; }
   function removeLocal(table, id) { const i = S[table].findIndex(r => r.id === id); if (i >= 0) S[table].splice(i, 1); }
-  const KIND = { recipes: "Receita", ingredients: "Ingrediente", activities: "Atividade", extras: "Item", pendencias: "Pendência", recipe_items: "Ingrediente de receita", comments: "Comentário", people: "Pessoa" };
+  const KIND = { recipes: "Receita", ingredients: "Ingrediente", activities: "Atividade", extras: "Item", pendencias: "Dúvida", recipe_items: "Ingrediente de receita", comments: "Comentário", people: "Pessoa" };
   function remove(table, id) {
     const row = get(table, id); if (!row) return;
     const pay = { [table]: [row] };
@@ -167,7 +160,7 @@
       else throw r.error;
     });
     const has = (t, c) => !S[t][0] || c in S[t][0];
-    if (!has("recipes", "reviewed") || !has("ingredients", "paid") || !has("extras", "store") || !has("ingredients", "bought_by") || !has("ingredients", "can_freeze") || !has("recipes", "brought") || !has("recipe_items", "checked_by") || !has("ingredients", "bf") || !has("ingredients", "at_house") || !has("recipe_items", "kind") || !has("pendencias", "created_at")) needsSetup = true;
+    if (!has("recipes", "reviewed") || !has("ingredients", "paid") || !has("extras", "store") || !has("ingredients", "bought_by") || !has("ingredients", "can_freeze") || !has("recipes", "brought") || !has("recipe_items", "checked_by") || !has("ingredients", "bf") || !has("ingredients", "at_house") || !has("recipe_items", "kind") || !has("pendencias", "created_at") || !has("recipe_items", "src")) needsSetup = true;
     applyQueue();
   }
   // ao voltar para o site: envia o que ficou na fila e busca o que os outros mudaram
@@ -218,18 +211,75 @@
     if (r.brought && ds.length) ds.push("levada pronta");
     return ds.length ? { text: ds.join(", "), idea: false } : { text: "fora do cardápio", idea: true };
   }
+  // De onde vem cada linha de receita: "" = comprar, "take" = alguém traz de casa, "house" = a casa de lá já tem.
+  // Vale só para a quantidade daquela receita; as outras receitas do mesmo ingrediente continuam nas compras.
+  const SRC = () => hasCol("recipe_items", "src");
+  const lineEntries = kind => !SRC() ? [] : S.recipe_items.filter(it => it.src === kind).map(it => {
+    const r = get("recipes", it.recipe_id), g = get("ingredients", it.ingredient_id), c = r && !r.brought ? recipeCount(r) : 0;
+    return c && g ? { k: "l", r: { id: it.id, name: g.name, owner: it.src_by || "", unit: g.unit, qty: (Number(it.qty) || 0) * c, rec: r, ing: g, done: !!it.src_done } } : null;
+  }).filter(Boolean);
   function shopping() {
     const counts = new Map(S.recipes.map(r => [r.id, r.brought ? 0 : recipeCount(r)]));
     const tot = new Map();
     for (const it of S.recipe_items) {
       const c = counts.get(it.recipe_id) || 0; if (!c) continue;
+      if (SRC() && it.src) continue;   // alguém traz ou a casa já tem, só nesta receita: fica fora do total a comprar
       const e = tot.get(it.ingredient_id) || { qty: 0, uses: [] };
       e.qty += (Number(it.qty) || 0) * c;
       const r = get("recipes", it.recipe_id);
-      e.uses.push({ id: r.id, name: r.name, qty: it.qty, times: c });
+      e.uses.push({ id: r.id, name: r.name, qty: it.qty, times: c, it: it.id, by: SRC() ? it.src_by || "" : "" });
       tot.set(it.ingredient_id, e);
     }
     return tot;
+  }
+  // Quem compra: cada linha de receita pode ter o próprio nome (src_by); sem ele vale o responsável do ingrediente inteiro.
+  // splitOf devolve quanto cabe a cada um ("" = sem responsável); effOwn junta os nomes para filtros, grupos e iniciais.
+  const splitOf = g => { const e = TOT && TOT.get(g.id), m = new Map(); if (e && !isHome(g) && !isAtHouse(g)) for (const u of e.uses) { const k = u.by || g.owner || ""; m.set(k, (m.get(k) || 0) + (Number(u.qty) || 0) * u.times); } return m; };
+  const effOwn = g => { const names = [...new Set([...splitOf(g).keys()].flatMap(k => owners(k)))]; return !names.length ? g.owner || "" : names.includes("Todos") ? "Todos" : names.join(", "); };
+  const ownOf = en => en.k === "i" ? effOwn(en.r) : en.r.owner;
+  const shareOf = (g, who2) => [...splitOf(g)].filter(([k]) => isMine(k, who2)).reduce((a, [, q]) => a + q, 0);
+  const splitText = (g, unit) => [...splitOf(g)].map(([k, q]) => k ? `${k} ${fmtQty(q, unit)}` : `${fmtQty(q, unit)} sem responsável`).join(" · ");
+  // o ingrediente inteiro estava como "alguém traz" ou "a casa já tem": cada receita passa a guardar a própria marca
+  function unwhole(g) {
+    const whole = isAtHouse(g) ? "house" : isHome(g) ? "take" : ""; if (!whole) return;
+    const was = whole === "take" && iDone(g);
+    S.recipe_items.filter(x => x.ingredient_id === g.id && !x.src).forEach(x => { const q = { src: whole, src_by: whole === "take" ? g.owner || "" : "", src_done: was }; Object.assign(x, q); persistPatch("recipe_items", x.id, q); });
+    const gp = { from_home: false }; if (hasHouse()) gp.at_house = false; if (g.when_buy === HOME) gp.when_buy = "A definir";
+    if (whole === "take") { gp.owner = ""; gp.bought = false; buysOf("i", g.id).forEach(b => { removeLocal("buys", b.id); persistDelete("buys", b.id); }); }
+    Object.assign(g, gp); persistPatch("ingredients", g.id, gp);
+  }
+  // foto de um ingrediente (ele, as linhas de receita e as compras registradas) para o botão Desfazer
+  const snapIng = g => ({ id: g.id, g: { ...g }, lines: S.recipe_items.filter(x => x.ingredient_id === g.id).map(x => ({ ...x })), buys: S.buys.filter(b => b.ingredient_id === g.id).map(b => ({ ...b })) });
+  function restoreIng(u) {
+    // só os campos que essas ações mexem: o que outra pessoa editou no mesmo item nesse meio-tempo (quantidade, conferência, observação) fica como está
+    const F = { ingredients: ["from_home", "at_house", "when_buy", "owner", "bought"], recipe_items: ["src", "src_by", "src_done"], buys: ["who", "qty", "paid", "kind", "done"] };
+    const diff = (t, row, old) => { const q = {}; for (const k of F[t]) { if (k in old) { if (row[k] !== old[k]) q[k] = old[k]; } else if (row[k]) q[k] = typeof row[k] === "boolean" ? false : typeof row[k] === "number" ? 0 : ""; } return q; };
+    const fix = (t, old) => { const row = get(t, old.id); if (!row) return; const q = diff(t, row, old); if (Object.keys(q).length) { Object.assign(row, q); persistPatch(t, row.id, q); } };
+    fix("ingredients", u.g); u.lines.forEach(l => fix("recipe_items", l));
+    if (!noBuys) {
+      // linhas novas: só apaga as que esta ação pode ter criado (quantidade solta, ou compra em meu nome); a compra que outra pessoa registrou nesse meio-tempo fica
+      S.buys.filter(b => b.ingredient_id === u.id && !u.buys.some(o => o.id === b.id) && (b.kind || norm(b.who) === norm(myName()))).forEach(b => { removeLocal("buys", b.id); persistDelete("buys", b.id); });
+      u.buys.forEach(o => { if (get("buys", o.id)) fix("buys", o); else { S.buys.push({ ...o }); persist("buys", { ...o }); } });
+    }
+    render(true); toast("Desfeito: voltou como estava.");
+  }
+  const undoFor = u => () => restoreIng(u);
+  // todas as receitas com o mesmo comprador: volta a valer um responsável só, do ingrediente inteiro
+  function normOwner(g) {
+    if (!g || isHome(g) || isAtHouse(g)) return;
+    const l = S.recipe_items.filter(x => x.ingredient_id === g.id && !x.src); if (!l.length) return;
+    const by = l[0].src_by || ""; if (!by || !l.every(x => (x.src_by || "") === by)) return;
+    l.forEach(x => { x.src_by = ""; persistPatch("recipe_items", x.id, { src_by: "" }); });
+    if (g.owner !== by) { g.owner = by; persistPatch("ingredients", g.id, { owner: by }); }
+  }
+  // quanto das compras ainda não tem nome na própria receita (é o que o responsável do ingrediente cobre)
+  const restQty = g => { const e = TOT && TOT.get(g.id); return !e ? 0 : e.uses.filter(u => !u.by).reduce((a, u) => a + (Number(u.qty) || 0) * u.times, 0); };
+  const hasLineBy = g => { const e = TOT && TOT.get(g.id); return !!e && e.uses.some(u => u.by); };
+  // o responsável do ingrediente inteiro desce para cada receita que ainda não tinha nome próprio
+  function spreadOwner(g) {
+    if (!g || !g.owner || isHome(g) || isAtHouse(g)) return;
+    S.recipe_items.filter(x => x.ingredient_id === g.id && !x.src && !x.src_by).forEach(x => { x.src_by = g.owner; persistPatch("recipe_items", x.id, { src_by: g.owner }); });
+    g.owner = ""; persistPatch("ingredients", g.id, { owner: "" });
   }
   // Conferência: cada linha de receita guarda quem conferiu (checked_by). A receita está conferida quando todas as linhas estão.
   const CK = () => hasCol("recipe_items", "checked_by");
@@ -312,13 +362,13 @@
     const sec = SEC[ui.tab];
     $("#app").dataset.sec = sec;
     document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.sec === sec ? "page" : "false"));
-    { const n = S.pendencias.filter(tagsMe).length, b = document.querySelector('#tabs [data-tab="pend"]'); if (b) { b.classList.toggle("badge", n > 0); b.dataset.n = n || ""; } }
+    { const f = forMe(), n = f.tag.length + f.reply.length, b = document.querySelector('#tabs [data-tab="pend"]'); if (b) { b.classList.toggle("badge", n > 0); b.dataset.n = n || ""; b.setAttribute("aria-label", n ? `Dúvidas: ${n} ${n === 1 ? "espera" : "esperam"} você` : "Dúvidas"); } }
     $("#sub").hidden = sec !== "plano";
     $("#top").hidden = ui.tab === "start";
     document.querySelectorAll("#sub button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === ui.tab ? "page" : "false"));
     const y = window.scrollY, shOld = view.querySelector(".sheet"), shY = shOld ? shOld.scrollTop : 0;
     revMap = unreviewed(); bulk.clear(); TOT = shopping();
-    view.innerHTML = (needsSetup ? `<p class="warn">Parte das novidades só salva depois que o banco for atualizado: rode, em ordem, os arquivos supabase/migration-02.sql a migration-13.sql que ainda não rodou.</p>` : "") +
+    view.innerHTML = (needsSetup ? `<p class="warn">Parte das novidades só salva depois que o banco for atualizado: rode, em ordem, os arquivos supabase/migration-02.sql a migration-14.sql que ainda não rodou.</p>` : "") +
       ({ cfg: vCfg, start: vStart, menu: vMenu, recipes: vRecipes, home: vHome, shop: vShop, take: vTake, fun: vFun, pend: vPend, mine: vMine, help: vHelp, log: vLog }[ui.tab])() + (ui.find ? findSheet() : ui.notes ? notesSheet() : "");
     window.scrollTo(0, y);
     const shNew = view.querySelector(".sheet"); if (shNew) shNew.scrollTop = shY;
@@ -330,7 +380,7 @@
     const hs = ui.tab === "start" ? null : headStat(shopping());
     $("#mini").innerHTML = ui.tab === "start" ? `<strong>Ano Novo 26/27</strong>${FINDBTN}${bellBtn()}` : hs ? `<button class="link home" data-go="start" aria-label="Ir para o início"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 4l8 7.5V20h-5v-5H9v5H4z"/></svg></button><strong>${TITLE[ui.tab]}</strong>${hs.n ? `<span>${hs.d} de ${hs.n}</span>` : ""}<i style="width:${hs.n ? Math.round(100 * hs.d / hs.n) : 0}%"></i>${FINDBTN}${bellBtn()}` : "";
     onScroll();
-    if (ui.tab === "shop" && ui.q) { filterShop(); window.scrollTo(0, y); }   // a busca muda a altura da lista: repõe a rolagem depois dela
+    if ((ui.tab === "shop" || ui.tab === "take") && ui.q) { filterShop(); window.scrollTo(0, y); }   // a busca muda a altura da lista: repõe a rolagem depois dela
     if (ui.tab === "recipes" && ui.rq) filterRecipes();
     syncHistory();
   }
@@ -362,11 +412,11 @@
     const c = (l, f) => l.filter(f).length, t = ui.tab;
     if (t === "shop") { const l = buyEntries(tot), d = c(l, isDone); return { d, n: l.length, text: `${d} de ${l.length} itens comprados.` }; }
     if (t === "take") { const l = takeEntries(tot), d = c(l, isDone); return { d, n: l.length, text: `${d} de ${l.length} itens separados.` }; }
-    if (t === "mine") { const me = meName(), l = [...buyEntries(tot), ...takeEntries(tot)].filter(en => isMine(en.r.owner, me)), d = c(l, isDone); return { d, n: l.length, text: me ? `${d} de ${l.length} itens de ${me} resolvidos.` : "Cadastre as pessoas do grupo." }; }
+    if (t === "mine") { const me = meName(), l = [...buyEntries(tot), ...takeEntries(tot)].filter(en => isMine(ownOf(en), me)), d = c(l, en => doneFor(en, me)); return { d, n: l.length, text: me ? `${d} de ${l.length} itens de ${me} prontos.` : "Cadastre as pessoas do grupo." }; }
     if (t === "cfg") return { d: 0, n: 0, text: "Pessoas do grupo, cópia de segurança, lixeira e saída." };
     if (t === "log") return { d: 0, n: 0, text: "Quem mudou o quê, do mais recente ao mais antigo." };
     if (t === "help") return { d: 0, n: 0, text: "O que fazer aqui e o que cada sinal quer dizer." };
-    if (t === "pend") { const d = c(S.pendencias, p => p.done); return { d, n: S.pendencias.length, text: `${d} de ${S.pendencias.length} pendências resolvidas.` }; }
+    if (t === "pend") { const d = c(S.pendencias, p => p.done); return { d, n: S.pendencias.length, text: `${d} de ${S.pendencias.length} dúvidas resolvidas.` }; }
     if (t === "recipes") { const l = S.recipes.filter(r => recipeCount(r) && r.block !== "Casa"), d = c(l, isRev); return { d, n: l.length, text: `${d} de ${l.length} receitas do cardápio conferidas.` }; }
     if (t === "home") {
       const ids = new Set(S.recipes.filter(r => r.block === "Casa")), ings = new Set(S.recipe_items.filter(i => ids.has(get("recipes", i.recipe_id))).map(i => i.ingredient_id));
@@ -407,10 +457,10 @@
   function pickBtn(id, v) {
     return `<button type="button" class="pickbtn ${v ? "" : "none"}" data-act="open" data-key="own-${id}" aria-expanded="${ui.open.has("own-" + id)}">${esc(v || "Definir responsável")}</button>`;
   }
-  function pickPanel(t, id, v) {
+  function pickPanel(t, id, v, fld = "") {
     if (!ui.open.has("own-" + id)) return "";
     const cur = owners(v), names = [...new Set([...peopleNames(), ...cur.filter(n => n !== "Todos")])];
-    const box = (n, on) => `<label class="chk"><input type="checkbox" data-act="owner" data-t="${t}" data-id="${id}" data-name="${esc(n)}" ${on ? "checked" : ""}><span>${esc(n)}</span></label>`;
+    const box = (n, on) => `<label class="chk"><input type="checkbox" data-act="owner" data-t="${t}" data-id="${id}" data-fld="${fld}" data-name="${esc(n)}" ${on ? "checked" : ""}><span>${esc(n)}</span></label>`;
     return `<div class="pickpanel">${box("Todos", cur.includes("Todos"))}${names.map(n => box(n, cur.includes(n))).join("")}
       <p class="hint">Falta alguém? Adicione em Ajustes, no alto da tela.</p>
       <button type="button" class="ghost" data-act="open" data-key="own-${id}">Pronto</button></div>`;
@@ -419,13 +469,12 @@
   const numIn = v => v ? nf.format(v).replace(/\./g, "") : "";
   function xRow(e, showAct) {
     const a = showAct && e.activity_id ? get("activities", e.activity_id) : null, open = ui.open.has("x-" + e.id), st = xState(e), xpaid = noBuys ? Number(e.paid) || 0 : st.paid;
-    const chips = `${e.owner ? `<span class="tag who">${esc(e.owner)}</span>` : `<span class="tag sug">sem responsável</span>`}${e.buy ? `<span class="tag t-when">precisa comprar</span>` : ""}${a ? `<span class="tag t-act">${esc(a.name)}</span>` : ""}${e.buy && xpaid ? `<span class="tag ok">R$ ${money.format(xpaid)}</span>` : ""}`;
     return `<li class="xrow ${st.done ? "done" : ""} ${open ? "open" : ""}" data-name="${esc(norm(e.item))}">
       ${tick("extras", e.id, "done", st.done, (e.buy ? "Comprado: " : "Separado: ") + e.item)}
-      <button class="xmain" data-act="open" data-key="x-${e.id}" aria-expanded="${open}"><span class="xname">${esc(e.item)}</span><span class="chips">${chips}</span></button>
+      <button class="xmain" data-act="open" data-key="x-${e.id}" aria-expanded="${open}"><span class="xname">${esc(e.item)}${ownBadge(e.owner)}</span>${subline([e.at_house ? "a casa já tem" : "", a ? esc(a.name) : "", e.buy && ui.tab !== "shop" ? "precisa comprar" : "", e.buy && xpaid ? `R$ ${money.format(xpaid)}` : ""])}</button>
       ${open ? `<div class="xedit">
         <div class="xline">${inp("extras", e.id, "item", e.item, 'aria-label="Nome do item"')}<button class="x" data-act="del" data-t="extras" data-id="${e.id}" aria-label="Excluir ${esc(e.item)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg></button></div>
-        <div class="xmeta">${pickBtn(e.id, e.owner)}${chk("extras", e.id, "buy", e.buy, "Precisa comprar")}
+        <div class="xmeta">${pickBtn(e.id, e.owner)}${chk("extras", e.id, "buy", e.buy, "Precisa comprar")}${hasCol("extras", "at_house") ? chk("extras", e.id, "at_house", e.at_house, "A casa já tem") : ""}
         ${e.buy ? `<input class="xstore" data-act="set" data-t="extras" data-id="${e.id}" data-f="store" value="${esc(e.store)}" data-sug="stores" autocomplete="off" placeholder="Loja" aria-label="Loja">` : ""}</div>
         ${e.buy ? buysBlock("x", e, 0, "", false) : ""}
         ${pickPanel("extras", e.id, e.owner)}
@@ -434,23 +483,29 @@
   }
 
   /* listas: tudo que é comprar vai para Compras, tudo que é levar vai para Levar */
-  const GROUPS = { when_buy: "Etapa da compra", sector: "Seção", store: "Loja", owner: "Pessoa", type: "Comida ou item" };
   const NONE = { when_buy: "A definir", sector: "Sem seção", store: "Sem loja definida", owner: "Sem responsável" };
   /* Compras por pessoa: cada linha de S.buys diz quem comprou (ou separou), quanto e quanto pagou; quantidade vazia = tudo.
      Sem linhas, vale a marca do item (bought/done). Com linhas, elas decidem: resolvido quando alguma é "tudo" ou a soma cobre o total das receitas.
      A marca do item continua sendo gravada, como espelho, para a planilha e para quem ainda não atualizou o site. */
   const EPS = 1e-6;
-  const buysOf = (k, id) => S.buys.filter(b => (k === "i" ? b.ingredient_id : b.extra_id) === id).sort(byPos);
+  // linhas com kind ('take' = alguém traz de casa, 'house' = a casa tem) não são compras: são uma quantidade solta que sai do total a comprar
+  const PARTS = () => !noBuys && hasCol("buys", "kind");
+  const buysOf = (k, id) => S.buys.filter(b => (k === "i" ? b.ingredient_id : b.extra_id) === id && !b.kind).sort(byPos);
+  const partsOf = id => S.buys.filter(b => b.ingredient_id === id && b.kind).sort(byPos);
+  const partTxt = (b, unit) => `${b.kind === "take" ? (b.who || "alguém") + " traz" : "a casa tem"} ${fmtQty(Number(b.qty) || 0, unit)}`;
+  const partEntries = (kind, tot) => !PARTS() ? [] : S.buys.filter(b => b.kind === kind && b.ingredient_id).map(b => { const g = get("ingredients", b.ingredient_id);
+    return g && tot.has(g.id) && !isHome(g) && !isAtHouse(g) ? { k: "p", r: { id: b.id, name: g.name, owner: b.who || "", unit: g.unit, qty: Number(b.qty) || 0, ing: g, done: !!b.done } } : null; }).filter(Boolean);
   function buyState(k, r, total) {
-    const rows = buysOf(k, r.id), T = k === "i" ? Number(total) || 0 : 0;
+    const rows = buysOf(k, r.id), full = k === "i" ? Number(total) || 0 : 0, parts = k === "i" && !isHome(r) && !isAtHouse(r) ? partsOf(r.id) : [];
+    const off = Math.min(parts.reduce((t, b) => t + (Number(b.qty) || 0), 0), full), T = Math.max(full - off, 0);   // T = o que sobra para comprar
     const got = rows.reduce((t, b) => t + (b.qty == null ? 0 : Number(b.qty) || 0), 0), all = rows.some(b => b.qty == null);
-    const done = rows.length ? all || (T > 0 && got >= T - EPS) : !!(k === "i" ? r.bought : r.done);
-    return { rows, T, got, done, part: !done && got > 0, rest: all ? 0 : Math.max(T - got, 0), paid: rows.reduce((t, b) => t + (Number(b.paid) || 0), 0), names: [...new Set(rows.map(b => b.who).filter(Boolean))] };
+    const done = rows.length ? all || (T > 0 && got >= T - EPS) || (off > 0 && T <= EPS) : off > 0 && T <= EPS ? true : !!(k === "i" ? r.bought : r.done);
+    return { rows, T, full, off, parts, got, done, part: !done && got > 0, rest: all ? 0 : Math.max(T - got, 0), paid: rows.reduce((t, b) => t + (Number(b.paid) || 0), 0), names: [...new Set(rows.map(b => b.who).filter(Boolean))] };
   }
   const totOf = id => (TOT.get(id) || {}).qty || 0;
   const iState = i => buyState("i", i, totOf(i.id)), xState = e => buyState("x", e, 0);
   const iDone = i => iState(i).done, xDone = e => xState(e).done;
-  const isDone = en => en.k === "i" ? iDone(en.r) : en.k === "r" ? !!en.r.brought_done : xDone(en.r);
+  const isDone = en => en.k === "l" || en.k === "p" ? en.r.done : en.k === "i" ? iDone(en.r) : en.k === "r" ? !!en.r.brought_done : xDone(en.r);
   const round3 = v => Math.round(v * 1000) / 1000;
   const buyParent = b => b.ingredient_id ? ["i", "ingredients", "bought", get("ingredients", b.ingredient_id)] : ["x", "extras", "done", get("extras", b.extra_id)];
   // depois de mexer nas compras de um item, a marca dele acompanha
@@ -459,17 +514,25 @@
     const st = buyState(k, r, k === "i" ? (shopping().get(r.id) || {}).qty : 0), want = st.rows.length ? st.done : false;
     if (!!r[f] !== want) { r[f] = want; persistPatch(t, r.id, { [f]: want }); }
   }
-  function newBuy(k, id, qty) { const b = { id: uid(), ingredient_id: k === "i" ? id : null, extra_id: k === "x" ? id : null, who: myName() || "", qty, paid: 0, pos: nextPos("buys") }; S.buys.push(b); persist("buys", b); return b; }
+  function newBuy(k, id, qty) { const b = { id: uid(), ingredient_id: k === "i" ? id : null, extra_id: k === "x" ? id : null, who: myName() || "", qty, paid: 0, pos: nextPos("buys"), ...(PARTS() ? { kind: "", done: false } : {}) }; S.buys.push(b); persist("buys", b); return b; }
+  // compra dividida: quanto ainda falta da parte de quem está usando o site (0 = não precisa perguntar "tudo ou só a sua parte")
+  function askMine(g, st) {
+    const me = myName(); if (!SRC() || !me || isHome(g) || st.off || splitOf(g).size < 2) return 0;
+    const got = st.rows.filter(b => norm(b.who) === norm(me)).reduce((a, b) => a + (Number(b.qty) || 0), 0), left = round3(shareOf(g, me) - got);
+    return left > 0 && left < st.rest - EPS ? left : 0;
+  }
   // o quadradinho: marcar = "peguei o que faltava"; desmarcar = desfaz a última compra registrada
-  function toggleDone(k, id, on) {
+  function toggleDone(k, id, on, noAsk) {
     const t = k === "i" ? "ingredients" : "extras", f = k === "i" ? "bought" : "done", r = get(t, id); if (!r) return;
     if (noBuys) { const patch = { [f]: on }; if (hasCol(t, "bought_by") && (k === "i" || r.buy)) patch.bought_by = on ? (r.bought_by || who) : ""; return update(t, id, patch, true); }
     const T = k === "i" ? (shopping().get(id) || {}).qty || 0 : 0, st = buyState(k, r, T);
+    if (on && k === "i" && askMine(r, st) > 0 && !noAsk) { ui.open.add("ask-" + id); return render(true); }
     if (on) { if (!st.done || !st.rows.length) newBuy(k, id, T > 0 && st.rest > 0 ? round3(st.rest) : null); }
     else {
       const last = st.rows[st.rows.length - 1];
       if (last && Number(last.paid)) { ui.open.add(k === "i" ? id : "x-" + id); render(true); return toast("Essa compra tem valor pago. Para desmarcar, apague a compra dentro do item."); }
       if (last) { removeLocal("buys", last.id); persistDelete("buys", last.id); }
+      else if (st.off > 0) { ui.open.add(id); render(true); return toast("Saiu das compras porque alguém traz ou a casa tem. Para voltar, abra o item e use Voltar para as compras."); }
     }
     if (!on && !buysOf(k, id).length) { if (r[f]) { r[f] = false; persistPatch(t, id, { [f]: false }); } } else syncFlag(k, t, f, r);
     render(true);
@@ -479,9 +542,9 @@
   function buysBlock(k, r, T, unit, home) {
     if (noBuys) return `<p class="hint wide">Para registrar quem comprou e quanto pagou, o banco precisa do arquivo supabase/migration-12.sql.</p>`;
     const st = buyState(k, r, T), did = home ? "separado" : "comprado", q = v => String(round3(v)).replace(".", ",");
-    const sum = k !== "i" || !st.rows.length ? "" : st.done ? `Tudo ${did}.` : T > 0 ? `${did.replace(/^./, c => c.toUpperCase())}: ${q(st.got)} de ${fmtQty(T, unit)}. Falta ${fmtQty(st.rest, unit)}.` : "";
+    const sum = k !== "i" || !st.rows.length ? "" : st.done ? `Tudo ${did}.` : T > 0 ? `${did.replace(/^./, c => c.toUpperCase())}: ${q(st.got)} de ${fmtQty(st.T, unit)}. Falta ${fmtQty(st.rest, unit)}.` : "";
     return `<div class="buys wide" role="group" aria-label="${home ? "Quem separou" : "Compras registradas"}">
-      <p class="buys-h"><b>${home ? "Quem já separou" : "Quem já comprou"}</b>${sum ? `<span>${esc(sum)}</span>` : ""}</p>
+      <p class="buys-h"><b>${home ? "Separado por" : "Comprado por"}</b>${sum ? `<span>${esc(sum)}</span>` : ""}</p>
       ${st.rows.length ? `<ul class="buylist">${st.rows.map(b => `<li>
         <select data-act="buy-set" data-id="${b.id}" data-f="who" aria-label="Quem">${payOpts(b.who, "Quem?")}</select>
         ${k === "i" ? `<label class="bq"><input data-act="buy-set" data-id="${b.id}" data-f="qty" value="${b.qty == null ? "" : esc(q(Number(b.qty) || 0))}" inputmode="decimal" placeholder="tudo" aria-label="Quantidade ${did.replace(/o$/, "a")}"><span>${esc(unit || "")}</span></label>` : ""}
@@ -490,27 +553,31 @@
       <button class="btn sm" data-act="buy-add" data-k="${k}" data-id="${r.id}">${k === "i" && T > 0 && !st.done ? (st.rows.length ? "+ Outra parte" : home ? "Separei só uma parte" : "Comprei só uma parte") : home ? "+ Registrar quem separou" : "+ Registrar compra"}</button></div>`;
   }
   const nameOf = en => en.k === "x" ? en.r.item : en.r.name;
-  const tableOf = en => en.k === "i" ? "ingredients" : en.k === "r" ? "recipes" : "extras";
-  const buyEntries = tot => [...S.ingredients.filter(i => tot.has(i.id) && !isHome(i) && !isAtHouse(i)).map(r => ({ k: "i", r })), ...S.extras.filter(e => e.buy).map(r => ({ k: "x", r }))];
-  const takeEntries = tot => [...S.ingredients.filter(i => tot.has(i.id) && isHome(i) && !isAtHouse(i)).map(r => ({ k: "i", r })), ...S.extras.filter(e => !e.buy).map(r => ({ k: "x", r })), ...S.recipes.filter(r => r.brought && recipeCount(r)).map(r => ({ k: "r", r }))];
+  const tableOf = en => en.k === "p" ? "buys" : en.k === "l" ? "recipe_items" : en.k === "i" ? "ingredients" : en.k === "r" ? "recipes" : "extras";
+  const buyEntries = tot => [...S.ingredients.filter(i => tot.has(i.id) && !isHome(i) && !isAtHouse(i)).map(r => ({ k: "i", r })), ...S.extras.filter(e => e.buy && !e.at_house).map(r => ({ k: "x", r }))];
+  const takeEntries = tot => [...S.ingredients.filter(i => tot.has(i.id) && isHome(i) && !isAtHouse(i)).map(r => ({ k: "i", r })), ...S.extras.filter(e => !e.buy && !e.at_house).map(r => ({ k: "x", r })), ...S.recipes.filter(r => r.brought && recipeCount(r)).map(r => ({ k: "r", r })), ...lineEntries("take"), ...partEntries("take", tot)];
   function keyOf(en, g) {
+    if (en.k === "l" || en.k === "p") return g === "owner" ? (en.r.owner || NONE.owner) : g === "sector" ? (secOf(en.r.ing) || NONE.sector) : "Comida";
+    if (g === "kind3") return en.k !== "x" ? "Comida" : en.r.activity_id && get("activities", en.r.activity_id) ? "Jogos e atividades" : "Cada um leva";
     if (en.k === "r") return g === "origin" ? "Receitas levadas prontas" : g === "owner" ? (en.r.owner || NONE.owner) : g === "type" ? "Comida" : g === "sector" ? "Receita pronta" : NONE[g];
     if (g === "origin") {
       if (en.k === "i") return "Comida que vem de casa";
       const a = en.r.activity_id && get("activities", en.r.activity_id);
       return a ? "Entretenimento: " + a.name : "Itens de uso geral";
     }
-    if (g === "owner") return en.r.owner || NONE.owner;
+    if (g === "owner") return ownOf(en) || NONE.owner;
     if (g === "type") return en.k === "i" ? "Comida" : "Itens";
     if (g === "store") return en.r.store || NONE.store;
     if (en.k === "i") return (g === "when_buy" ? whenOf(en.r) : g === "sector" ? secOf(en.r) : en.r[g]) || NONE[g];
     if (g === "sector") return en.r.activity_id ? "Entretenimento" : "Uso geral";
     return NONE[g];
   }
+  // para uma pessoa, o item está pronto quando está resolvido ou quando ela já registrou a parte dela (o resto fica à vista do grupo, como "falta X")
+  const doneFor = (en, name) => isDone(en) || (!!name && name !== "-" && en.k !== "r" && !noBuys && buysOf(en.k, en.r.id).some(b => norm(b.who) === norm(name) && (b.qty == null || Number(b.qty) > 0)));
   function passF(en, f) {
-    const o = en.r.owner;
+    const o = ownOf(en);
     if (f.who && !(f.who === "-" ? !o : isMine(o, f.who))) return false;
-    if (f.status && (f.status === "done") !== isDone(en)) return false;
+    if (f.status && (f.status === "done") !== (f.who ? doneFor(en, f.who) : isDone(en))) return false;
     if (f.rev && (en.k !== "i" || (f.rev === "ok") === revMap.has(en.r.id))) return false;
     if (f.sector && keyOf(en, "sector") !== f.sector) return false;
     if (f.store && keyOf(en, "store") !== f.store) return false;
@@ -522,9 +589,27 @@
     const open = ui.open.has("own-" + r.id);
     return `<li class="xrow rrow ${r.brought_done ? "done" : ""}" data-name="${esc(norm(r.name))}">
       ${tick("recipes", r.id, "brought_done", r.brought_done, "Separado: " + r.name)}
-      <div class="xmain static"><button class="xname rlink" data-act="open-recipe" data-id="${r.id}">${esc(r.name)}</button>
-        <span class="chips"><button class="tag ${r.owner ? "who" : "sug"} tagpick" data-act="open" data-key="own-${r.id}" aria-expanded="${open}" aria-label="Responsável por ${esc(r.name)}: ${esc(r.owner || "ninguém")}. Trocar">${esc(r.owner || "sem responsável")}</button><span class="tag t-rec">receita pronta</span></span></div>
+      <div class="xmain static"><span class="xname"><button class="rlink" data-act="open-recipe" data-id="${r.id}">${esc(r.name)}</button>${ownBadge(r.owner)}</span>
+        <span class="isub">${noOwner(r.owner) ? noOwner(r.owner) + " · " : ""}receita que vem pronta · <button class="inl" data-act="open" data-key="own-${r.id}" aria-expanded="${open}">${r.owner ? "trocar quem leva" : "definir quem leva"}</button></span></div>
       ${pickPanel("recipes", r.id, r.owner)}
+    </li>`;
+  }
+  function lRow(en) {
+    const r = en.r, open = ui.open.has("own-" + r.id);
+    return `<li class="xrow rrow ${r.done ? "done" : ""}" data-name="${esc(norm(r.name))}">
+      ${tick("recipe_items", r.id, "src_done", r.done, "Separado: " + r.name)}
+      <div class="xmain static"><span class="xname">${esc(r.name)}${ownBadge(r.owner)}<b class="lqty">${esc(fmtQty(r.qty, r.unit))}</b></span>
+        <span class="isub">para <button class="inl" data-act="open-recipe" data-id="${r.rec.id}">${esc(r.rec.name)}</button> · <button class="inl" data-act="open" data-key="own-${r.id}" aria-expanded="${open}">${r.owner ? "trocar quem traz" : "definir quem traz"}</button></span></div>
+      ${pickPanel("recipe_items", r.id, r.owner, "src_by")}
+    </li>`;
+  }
+  // quantidade solta que alguém traz de casa (o resto do ingrediente continua em Compras)
+  function pRow(en) {
+    const r = en.r;
+    return `<li class="xrow rrow ${r.done ? "done" : ""}" data-name="${esc(norm(r.name))}">
+      ${tick("buys", r.id, "done", r.done, "Separado: " + r.name)}
+      <div class="xmain static"><span class="xname">${esc(r.name)}${ownBadge(r.owner)}<b class="lqty">${esc(fmtQty(r.qty, r.unit))}</b></span>
+        <span class="isub">só essa quantidade; o resto está em Compras · <button class="inl" data-act="part-del" data-id="${r.id}">voltar para as compras</button></span></div>
     </li>`;
   }
   const bulk = new Map(); // chave -> { name, list }, refeito a cada desenho
@@ -534,27 +619,37 @@
       <button class="btn" data-act="bulk-owner" data-key="${esc(key)}" data-mode="empty">Só nos sem responsável</button>
       <button class="btn" data-act="bulk-owner" data-key="${esc(key)}" data-mode="all">Em todos</button></div>`;
   }
-  const gtools = (key, label, noBulk) => `<div class="gtools"><button class="ghost" data-act="copy-list" data-key="${esc(key)}">Copiar lista</button>${noBulk ? "" : `<button class="ghost" data-act="open" data-key="bulk-${esc(key)}">${label}</button>`}</div>${noBulk ? "" : bulkPanel(key)}`;
+  const CHECK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+  const CHEV = `<svg class="chv" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`;
+  const ICO_COPY = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>`;
+  const ICO_PLUS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
+  const ICO_WHO = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3.4"/><path d="M3.5 19c1-3.2 3.4-4.8 6.5-4.8 1.2 0 2.3.2 3.2.7M18 13v6M15 16h6"/></svg>`;
+  // quem compra ou leva: iniciais ao lado do nome do item; somem quando a lista já está filtrada numa pessoa
+  let hideOwner = false;
+  const ini = n => { const f = String(n).trim(); return f.slice(0, 1).toUpperCase() + f.slice(1, 2).toLowerCase(); };
+  const ownBadge = v => { const o = owners(v); return hideOwner || !o.length ? "" : o.includes("Todos") ? `<span class="ob all">todos</span>` : o.slice(0, 3).map(n => `<span class="ob" title="${esc(n)}">${esc(ini(n))}</span>`).join(""); };
+  const noOwner = () => "";   // quem tem responsável mostra as iniciais; a falta não é anunciada
+  const subline = parts => { const t = parts.filter(Boolean).join(" · "); return t ? `<span class="isub">${t}</span>` : ""; };
+  const KIND3 = ["Comida", "Jogos e atividades", "Cada um leva"];
   function groupList(entries, g, tot, tag = "h2", scope = "", defOpen = true) {
     const groups = new Map();
     entries.forEach(en => { const k = keyOf(en, g); (groups.get(k) || groups.set(k, []).get(k)).push(en); });
-    const order = [...groups.keys()].sort((a, b) => g === "when_buy" ? ((WHEN.indexOf(a) + 99) % 99) - ((WHEN.indexOf(b) + 99) % 99) : (a === NONE[g]) - (b === NONE[g]) || a.localeCompare(b, "pt"));
+    const order = [...groups.keys()].sort((a, b) => g === "when_buy" ? ((WHEN.indexOf(a) + 99) % 99) - ((WHEN.indexOf(b) + 99) % 99) : g === "kind3" ? KIND3.indexOf(a) - KIND3.indexOf(b)
+      : g === "owner" ? (b === NONE.owner) - (a === NONE.owner) || a.localeCompare(b, "pt") : (a === NONE[g]) - (b === NONE[g]) || a.localeCompare(b, "pt"));
     return order.map(k => {
-      const own = en => String(en.r.owner || "").trim();
-      const l = groups.get(k).sort((a, b) => (isDone(a) - isDone(b)) || (g === "owner" ? 0 : (!own(a) - !own(b)) || own(a).localeCompare(own(b), "pt")) || nameOf(a).localeCompare(nameOf(b), "pt")), d = l.filter(isDone).length;
-      const key = `g-${scope}-${g}-${k}`, open = ui.open.has(key) !== defOpen;
+      const l = groups.get(k).sort((a, b) => (isDone(a) - isDone(b)) || nameOf(a).localeCompare(nameOf(b), "pt")), left = l.filter(en => !isDone(en)).length;
+      const key = `g-${scope}${defOpen ? "o" : "c"}-${g}-${k}`, open = !!ui.q || ui.open.has(key) !== defOpen, assign = open && g === "owner" && !hideOwner && l.some(en => !ownOf(en) && !isDone(en));
       bulk.set(key, { name: k, list: l });
       return `<section class="grp">
-        <${tag} class="grp-h"><button class="chev" data-act="open" data-key="${esc(key)}" aria-expanded="${open}">
-          <span class="grp-n">${esc(k)}</span><span class="grp-c">${d} de ${l.length}</span><span class="grp-m" aria-hidden="true"><i style="width:${Math.round(100 * d / l.length)}%"></i></span></button></${tag}>
-        ${open ? gtools(key, "Pôr responsável nestes itens", scope === "mb" || scope === "mt") : ""}
-        <ul class="shop xlist" data-closed="${open ? 0 : 1}" ${open ? "" : "hidden"}>${l.map(en => en.k === "i" ? vItem(en.r, tot.get(en.r.id), g) : en.k === "r" ? rRow(en.r) : xRow(en.r, g !== "origin")).join("")}</ul>
+        <${tag} class="grp-h"><button class="gtog" data-act="open" data-key="${esc(key)}" aria-expanded="${open}"><span class="grp-n">${esc(k)}</span><span class="grp-c">${left ? `${left} ${left === 1 ? "falta" : "faltam"}` : "tudo pronto"}</span>${CHEV}</button>
+          ${assign ? `<button class="gico" data-act="open" data-key="bulk-${esc(key)}" aria-expanded="${ui.open.has("bulk-" + key)}" aria-label="Pôr responsável nos itens de ${esc(k)}">${ICO_WHO}</button>` : ""}
+          ${open ? `<button class="gico" data-act="copy-list" data-key="${esc(key)}" aria-label="Copiar ${esc(k)}">${ICO_COPY}</button>` : ""}</${tag}>
+        ${assign ? bulkPanel(key) : ""}
+        <ul class="shop xlist" data-closed="${open ? 0 : 1}" ${open ? "" : "hidden"}>${(h => { hideOwner = h || g === "owner"; const rows = l.map(en => en.k === "i" ? vItem(en.r, tot.get(en.r.id), g) : en.k === "r" ? rRow(en.r) : en.k === "l" ? lRow(en) : en.k === "p" ? pRow(en) : xRow(en.r, true)).join(""); hideOwner = h; return rows; })(hideOwner)}</ul>
       </section>`;
     }).join("");
   }
   const pill = (f, label, opts) => `<select class="pill ${ui[f] ? "on" : ""}" data-act="ui" data-f="${f}" aria-label="Filtrar por ${esc(label.toLowerCase())}"><option value="">${esc(label)}</option>${opts.map(([v, l]) => `<option value="${esc(v)}" ${ui[f] === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-  const seg3 = (f, labels) => `<div class="seg" role="group" aria-label="Situação">${[["", labels[0]], ["todo", labels[1]], ["done", labels[2]]].map(([v, l]) => `<button data-act="ui-set" data-f="${f}" data-v="${v}" aria-pressed="${ui[f] === v}">${l}</button>`).join("")}</div>`;
-  const people2 = () => [...peopleNames().map(n => [n, n]), ["-", "Sem responsável"]];
   const payOpts = (cur, none = "Ninguém ainda") => [["", none], ...[...new Set(peopleNames().concat(cur || []))].map(n => [n, n])].map(([v, l]) => `<option value="${esc(v)}" ${v === (cur || "") ? "selected" : ""}>${esc(l)}</option>`).join("");
   const payRows = entries => entries.flatMap(en => en.k === "r" ? [] : noBuys ? [{ who: en.r.bought_by, paid: en.r.paid }] : buysOf(en.k, en.r.id));
   const paidBy = entries => { const m = new Map(); payRows(entries).forEach(b => { const v = Number(b.paid) || 0; if (v) m.set(b.who || "sem nome", (m.get(b.who || "sem nome") || 0) + v); }); return [...m].map(([n, v]) => `${n} R$ ${money.format(v)}`).join("; "); };
@@ -626,13 +721,12 @@
         </button>
       </article>`;
     }).join("")}</section>`}
-    <h2 class="mcat">Café da manhã <small>${days.filter(d => d.breakfast).length} de ${days.length} dias</small></h2>
+    <h2 class="mcat">Café da manhã <small>${days.filter(d => d.breakfast).length} de ${days.length} dias</small>${S.recipes.filter(r => r.block === CAFE).sort(byPos).slice(0, 1).map(r => `<button class="rb-add" data-act="open-recipe" data-id="${r.id}">Ver itens</button>`).join("")}</h2>
     <p class="hint">Marque os dias que vão ter café. Os itens do café contam uma vez, para a semana inteira.</p>
     <div class="daypick">${days.map(d => { const L = dayLabel(d, true); return `<button type="button" class="dchip" data-act="toggle-bf" data-d="${d.id}" aria-pressed="${!!d.breakfast}" aria-label="Café em ${L.wk} ${L.dd} de ${L.mon}"><b>${L.dd}</b><small>${L.wk}</small></button>`; }).join("")}</div>
-    ${S.recipes.filter(r => r.block === CAFE).sort(byPos).map(r => `<button class="ghost" data-act="open-recipe" data-id="${r.id}">Ver itens do café da manhã</button>`).join("")}
     ${foodBlocks().filter(b => b !== "Jantar" && b !== SIDE && b !== CAFE && b !== VEG).map((b, k) => {
       const rs = S.recipes.filter(r => r.block === b).sort(byPos); if (!rs.length) return "";
-      return `<h2 class="mcat">${esc(b)} <small>${rs.filter(r => recipeCount(r)).length} de ${rs.length} no cardápio</small></h2>
+      return `<h2 class="mcat">${esc(b)} <small>${rs.filter(r => recipeCount(r)).length} de ${rs.length} no cardápio</small>${recAddBtn(b)}</h2>${recAddForm(b)}
       ${k ? "" : `<p class="hint">Ligue o que vai ter durante a semana. O que fica desligado continua guardado como ideia e não entra nas compras.</p>`}
       <ul class="plain">${rs.map(r => { const ds = S.menu.filter(m => m.recipe_id === r.id).map(m => get("days", m.day_id)).filter(Boolean).sort((x, y) => x.date.localeCompare(y.date)).map(d => dayLabel(d));
         const st = r.weekly ? (ds.length ? "semana toda e " + ds.join(", ") : "semana toda") : ds.length ? "só em " + ds.join(", ") : "não vai";
@@ -645,6 +739,9 @@
     ${ui.sheet ? daySheet(get("days", ui.sheet)) : ""}`;
   }
 
+  // "+ Receita" dentro de uma categoria: o tipo já vem escolhido
+  const recAddBtn = b => `<button class="rb-add" data-act="open" data-key="newrec-${esc(b)}" aria-expanded="${ui.open.has("newrec-" + b)}">${ICO_PLUS}Receita</button>`;
+  const recAddForm = b => ui.open.has("newrec-" + b) ? `<form class="newrow one recadd" data-form="new-recipe"><input name="name" placeholder="Nome da receita em ${esc(b)}" required><input type="hidden" name="block" value="${esc(b)}"><button class="btn">Criar</button></form>` : "";
   function vRecipes() {
     const cur = ui.rec && get("recipes", ui.rec);
     if (cur && cur.block !== "Casa") return `<button class="backlink" data-act="${ui.back ? "back" : "rec-close"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>${ui.back ? "Cardápio" : "Receitas"}</button>${vRecipe(cur, "page")}`;
@@ -663,19 +760,14 @@
     </div>
     ${add ? `<div class="paste">
       <form class="newrow" data-form="new-recipe">
-        <input name="name" placeholder="Nome da receita nova" required>
+        <input name="name" placeholder="Nome da receita nova" value="${esc(ui.rq || "")}" required>
         <select name="block" aria-label="Tipo">${FOOD.map(b => `<option>${b}</option>`).join("")}</select>
-        <button class="btn primary">Criar vazia</button></form>
-      <p class="hint">Ou cole a lista de ingredientes, uma linha para cada:</p>
-      <form class="paste-in" data-form="paste-recipe">
-        <input name="name" placeholder="Nome da receita" required>
-        <select name="block" aria-label="Tipo">${FOOD.map(b => `<option>${b}</option>`).join("")}</select>
-        <textarea name="text" rows="6" required placeholder="500 g carne moída&#10;2 latas de milho&#10;1 cebola"></textarea>
-        <button class="btn primary">Criar com estes ingredientes</button></form></div>` : ""}
+        <button class="btn primary">Criar receita</button></form>
+      <p class="hint">A receita abre em seguida, para você pôr os ingredientes um a um ou colar uma lista pronta.</p></div>` : ""}
     ${foodBlocks().map(b => {
       const rs = S.recipes.filter(r => r.block === b && pass(r)).sort(byPos);
       const closed = ui.open.has("rb-" + b);
-      return rs.length ? `<section class="rblock" data-c="${closed ? 1 : 0}" data-closed="${closed ? 1 : 0}"><h2 class="rb-h"><button class="chev" data-act="open" data-key="rb-${esc(b)}" aria-expanded="${!closed}"><span>${esc(b)}</span><small>${rs.length}</small></button></h2>${rs.map(r => vRecipe(r)).join("")}</section>` : "";
+      return rs.length || (!ui.rBlock && !ui.rIn && !ui.rRev) ? `<section class="rblock" data-c="${closed ? 1 : 0}" data-closed="${closed ? 1 : 0}"><h2 class="rb-h"><button class="chev" data-act="open" data-key="rb-${esc(b)}" aria-expanded="${!closed}"><span>${esc(b)}</span><small>${rs.length}</small></button>${recAddBtn(b)}</h2>${recAddForm(b)}${rs.map(r => vRecipe(r)).join("")}</section>` : "";
     }).join("") || `<p class="empty">Nenhuma receita com esses filtros.</p>`}`;
   }
   function filterRecipes() {
@@ -683,7 +775,7 @@
     view.querySelectorAll("section.rblock").forEach(sec => {
       let hit = 0;
       sec.querySelectorAll(":scope > .recipe").forEach(a => { a.hidden = !!k && !a.dataset.name.includes(k); if (!a.hidden) hit++; });
-      sec.hidden = !hit;
+      sec.hidden = !!k && !hit;
       sec.dataset.closed = k ? "0" : sec.dataset.c;   // buscando, os tipos recolhidos abrem para mostrar o que achou
     });
   }
@@ -732,47 +824,66 @@
         const more = ui.open.has(it.id), cp = cups(g, it.qty);
         const ck = CK() && flat !== true, by = checkers(it), mine = by.some(n => norm(n) === norm(who || "eu"));
         const sugDot = ck && !by.length && it.suggested ? `<i class="qdot" title="Sugestão da IA, ainda não conferida"></i><span class="sr">sugestão da IA: </span>` : "";
-        const tg = `${ck ? (by.length || it.suggested ? "" : `<span class="tag new">novo</span>`) : it.suggested && !r.reviewed && flat !== true ? `<span class="tag sug">sugestão, confirmar</span>` : ""}${it.veg === "conferir" ? `<span class="tag sug">conferir rótulo (vegetariano)</span>` : ""}${isAtHouse(g) ? `<span class="tag new">tem na casa</span>` : isHome(g) ? (g.owner ? `<span class="tag new">${esc(g.owner)} leva</span>` : `<span class="tag nov">leva de casa, sem responsável</span>`) : ""}`;
+        let tg = `${ck ? (by.length || it.suggested ? "" : `<span class="tag new">novo</span>`) : it.suggested && !r.reviewed && flat !== true ? `<span class="tag sug">sugestão, confirmar</span>` : ""}${it.veg === "conferir" ? `<span class="tag sug">conferir rótulo (vegetariano)</span>` : ""}${isAtHouse(g) ? `<span class="tag new">tem na casa</span>` : isHome(g) ? (g.owner ? `<span class="tag new">${esc(g.owner)} leva</span>` : `<span class="tag nov">leva de casa, sem responsável</span>`) : ""}`;
+        if (SRC() && it.src) tg += `<span class="tag new">${it.src === "take" ? esc((it.src_by || "alguém") + " traz") : "a casa tem"}</span>`;
         const ckBtn = ck ? `<button class="ckb" data-act="check" data-id="${it.id}" aria-pressed="${by.length > 0}" aria-label="${mine || (by.length && by.every(n => norm(n) === "caderno")) ? "Tirar a conferência de" : by.length ? "Já conferido por outra pessoa. Conferir também" : "Conferi"} ${esc(g.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>` : "";
+        if (!more) ui.open.delete("tb-" + it.id);
+        const whole = isAtHouse(g) ? "house" : isHome(g) ? "take" : "", hasSrc = SRC() && !!it.src, cur = hasSrc ? it.src : whole, legacy = !hasSrc && !!whole, lp = ui.lpend && ui.lpend.id === it.id ? ui.lpend.v : "", who2 = hasSrc ? it.src_by || "" : whole === "take" ? g.owner || "" : "";
+        const lby = SRC() ? it.src_by || g.owner || "" : g.owner || "";   // quem compra a parte desta receita
+        const effL = x => { const m = x.src || whole; return m + "|" + (m === "house" ? "" : x.src ? x.src_by || "" : whole === "take" ? g.owner || "" : x.src_by || g.owner || ""); };
+        const uni = !g.id || S.recipe_items.filter(x => x.ingredient_id === g.id).every(x => effL(x) === effL(it));
+        const buyTab = !!g.id && ui.open.has("tb-" + it.id);   // aba "Compra" da ficha aberta; sem ela, "Nesta receita"
+        const nRec = !g.id ? 0 : S.recipe_items.filter(x => x.ingredient_id === g.id && (r2 => r2 && !r2.brought && recipeCount(r2))(get("recipes", x.recipe_id))).length;
         if (!more) return `${sep}<li class="ro">${ckBtn}<button class="itro" data-act="open" data-key="${it.id}" aria-expanded="false" aria-label="Editar ${esc(g.name)}">
           <span class="itn">${esc(g.name)}${it.veg === "sim" ? LEAF : ""}</span><b>${sugDot}${esc(fmtQty(it.qty, g.unit))}</b>
           ${cp || it.note || tg ? `<span class="itx">${cp ? `<small>${cp}</small>` : ""}${it.note ? `<small>${esc(it.note)}</small>` : ""}${tg}</span>` : ""}</button></li>`;
-        return `${sep}<li class="it">
+        return `${sep}<li class="it" data-it="${it.id}">
           <div class="ithead">${ckBtn}<button class="itro on" data-act="open" data-key="${it.id}" aria-expanded="true" aria-label="Fechar ${esc(g.name)}"><span class="itn">${esc(g.name)}${it.veg === "sim" ? LEAF : ""}</span><b>${esc(fmtQty(it.qty, g.unit))}</b></button></div>
-          <div class="itedit">
-            <input class="iname" data-act="repoint" data-id="${it.id}" value="${esc(g.name)}" data-sug="ings" autocomplete="off" aria-label="Ingrediente">
-            <input class="iqty" data-act="set" data-t="recipe_items" data-id="${it.id}" data-f="qty" data-num="1" value="${esc(nf.format(it.qty || 0).replace(/\./g, ""))}" inputmode="decimal" aria-label="Quantidade">
-            ${g.id ? `<input class="iunit" data-act="set" data-t="ingredients" data-id="${g.id}" data-f="unit" value="${esc(g.unit)}" data-sug="units" autocomplete="off" autocapitalize="none" aria-label="Unidade de ${esc(g.name)}">` : `<span class="unit">${esc(g.unit)}</span>`}
-            <button class="x" data-act="del" data-t="recipe_items" data-id="${it.id}" aria-label="Tirar ${esc(g.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg></button>
+          <div class="tabs" role="tablist" aria-label="${esc(g.name)}">
+            <button class="tab" role="tab" aria-selected="${!buyTab}" ${buyTab ? `data-act="open" data-key="tb-${it.id}"` : ""}>Informação<small>${esc(fmtQty(it.qty, g.unit))}${it.note ? " · com observação" : ""}</small></button>
+            ${g.id ? `<button class="tab" role="tab" aria-selected="${buyTab}" ${buyTab ? "" : `data-act="open" data-key="tb-${it.id}"`}>Quem resolve<small>${esc(cur === "house" ? "a casa já tem" : cur === "take" ? `${who2 || "alguém"} traz` : lby ? `${lby} compra` : "ninguém ainda")}</small></button>` : ""}
           </div>
-          ${ck ? `<p class="ckby">${(pp => !by.length ? (it.suggested ? "Sugestão da IA, ninguém conferiu ainda." : "Novo, ninguém conferiu ainda.") : pp.length ? `Conferido por ${esc(pp.join(", "))}.` : "Veio do caderno, conta como conferido.")(by.filter(n => norm(n) !== "caderno"))}
-            ${hasCol("pendencias", "recipe_id") && !ui.open.has("q-" + it.id) ? `<button class="inl" data-act="open" data-key="q-${it.id}">Abrir dúvida</button>` : ""}</p>
-          ${hasCol("pendencias", "recipe_id") && ui.open.has("q-" + it.id) ? `<form class="newrow qform" data-form="add-pend" data-recipe="${r.id}" data-about="${esc(g.name)}" data-item="${it.id}"><input name="subject" placeholder="Pergunte ou conteste (use @ para marcar alguém)" data-sug="mention" autocomplete="off" required aria-label="Dúvida sobre ${esc(g.name)}"><button class="btn">Enviar</button><button type="button" class="ghost" data-act="open" data-key="q-${it.id}">Cancelar</button></form>` : ""}` : tg ? `<div class="tags">${tg}</div>` : ""}
-          ${more ? `<div class="more">
+          <div class="tabpanel ${buyTab ? "second" : ""}" role="tabpanel">${!buyTab ? `
+            <div class="itedit">
+              <input class="iname" data-act="repoint" data-id="${it.id}" value="${esc(g.name)}" data-sug="ings" autocomplete="off" aria-label="Ingrediente">
+              <input class="iqty" data-act="set" data-t="recipe_items" data-id="${it.id}" data-f="qty" data-num="1" value="${esc(nf.format(it.qty || 0).replace(/\./g, ""))}" inputmode="decimal" aria-label="Quantidade">
+              ${g.id ? `<input class="iunit" data-act="set" data-t="ingredients" data-id="${g.id}" data-f="unit" value="${esc(g.unit)}" data-sug="units" autocomplete="off" autocapitalize="none" aria-label="Unidade de ${esc(g.name)}">` : `<span class="unit">${esc(g.unit)}</span>`}
+              <button class="x" data-act="del" data-t="recipe_items" data-id="${it.id}" aria-label="Tirar ${esc(g.name)}">${TRASH}</button>
+            </div>
+            ${cp ? `<p class="ieq">${cp}</p>` : ""}
             <label class="fld wide">Observação${inp("recipe_items", it.id, "note", it.note)}</label>
-            ${ui.open.has("mo-" + it.id) ? `${dens(g) ? `<label class="fld">Em xícaras${cp ? ` (hoje: ${cp})` : ""}<input data-act="cups" data-id="${it.id}" inputmode="decimal" placeholder="ex.: 1,5"></label>` : ""}
-            ${hasCol("recipe_items", "kind") && flat !== true ? `<label class="fld">Grupo nesta receita<select data-act="set" data-t="recipe_items" data-id="${it.id}" data-f="kind"><option value="">Automático (${KIND_LABEL[autoK(it)]})</option>${KIND_LABEL.map(k => `<option ${it.kind === k ? "selected" : ""}>${k}</option>`).join("")}</select></label>` : ""}
-            <label class="fld">Alternativa vegetariana?<select data-act="set" data-t="recipe_items" data-id="${it.id}" data-f="veg">
-              <option value="" ${it.veg !== "sim" && it.veg !== "conferir" ? "selected" : ""}>Não marcado</option><option value="sim" ${it.veg === "sim" ? "selected" : ""}>Sim, é o que substitui a carne</option><option value="conferir" ${it.veg === "conferir" ? "selected" : ""}>Conferir rótulo</option></select></label>
-            ${g.id ? `<p class="iedit-h wide">Compra deste ingrediente <small>vale para todas as receitas</small></p>
-            <label class="fld">Seção do mercado${inp("ingredients", g.id, "sector", secOf(g), 'data-sug="sectors" autocomplete="off"')}</label>
-            <label class="fld">Loja${inp("ingredients", g.id, "store", g.store, 'data-sug="stores" autocomplete="off" placeholder="Mercado, atacado, feira…"')}</label>
-            ${planSel(g)}
-            <div class="fld wide">Quem vai comprar ou levar<div class="pickwrap">${pickBtn(g.id, g.owner)}</div>${pickPanel("ingredients", g.id, g.owner)}</div>` : ""}` : ""}
-            <div class="ifoot wide"><button class="ghost" data-act="open" data-key="mo-${it.id}" aria-expanded="${ui.open.has("mo-" + it.id)}">${ui.open.has("mo-" + it.id) ? "Menos opções" : "Mais opções"}</button><button class="btn sm" data-act="open" data-key="${it.id}" aria-expanded="true">Fechar</button></div>
-          </div>` : ""}
+            ${hasCol("recipe_items", "kind") && flat !== true ? `<label class="fld wide">Grupo nesta receita<select data-act="set" data-t="recipe_items" data-id="${it.id}" data-f="kind"><option value="">O site escolhe pelo nome (${KIND_LABEL[autoK(it)]})</option>${KIND_LABEL.map(k => `<option ${it.kind === k ? "selected" : ""}>${k}</option>`).join("")}</select></label>` : ""}
+            ${flat === true ? "" : `<label class="chk vegsw"><input type="checkbox" data-act="veg-sw" data-id="${it.id}" ${it.veg === "sim" ? "checked" : ""}><span>É a opção vegetariana do prato</span></label>`}` : `
+            ${nRec > 1 && TOT.has(g.id) && !isAtHouse(g) ? `<div class="iuse itotal"><button class="iuse-r" data-act="find-go" data-k="item" data-tab="${isHome(g) ? "take" : "shop"}" data-id="${g.id}" data-v="${esc(norm(g.name))}"><span>Total ${isHome(g) ? "para levar" : "a comprar"}, somando as ${nRec} receitas<small>${cur ? `sem os ${esc(fmtQty(it.qty, g.unit))} desta receita` : `já com os ${esc(fmtQty(it.qty, g.unit))} desta receita`}</small></span><b>${esc(fmtQty(totOf(g.id), g.unit))}</b></button></div>` : ""}
+            ${SRC() ? `<div class="seg iseg" role="group" aria-label="De onde vem nesta receita">${[["", "Comprar"], ["take", "Alguém traz"], ["house", "A casa já tem"]].map(([v, l]) => `<button data-act="line-src" data-id="${it.id}" data-v="${v}" aria-pressed="${(lp || cur) === v}">${l}</button>`).join("")}</div>
+            ${lp ? `<div class="mvbox" role="group" aria-label="Confirmar">${lp === "take" ? `<p><b>Quem traz os ${esc(fmtQty(it.qty, g.unit))} desta receita?</b></p><p class="note">Só passa a valer quando você escolher a pessoa. Até lá continua nas compras.</p><div class="lpwho">${["Todos", ...peopleNames()].map(n => `<button class="btn sm" data-act="line-src" data-id="${it.id}" data-v="take" data-ok="1" data-by="${esc(n)}">${esc(n)}</button>`).join("")}</div>` : `<p><b>A casa já tem os ${esc(fmtQty(it.qty, g.unit))} desta receita?</b></p><p class="note">Confirmando, essa parte sai das compras. Até lá nada muda.</p><button class="btn primary" data-act="line-src" data-id="${it.id}" data-v="house" data-ok="1">Sim, a casa já tem</button>`}<button class="ghost" data-act="lpend-cancel">Cancelar</button></div>` : `
+            ${cur === "take" ? `<div class="irow"><button class="iwho ${who2 ? "" : "none"}" data-act="${legacy ? "line-src" : "open"}" ${legacy ? `data-id="${it.id}" data-v="take" data-pick="1"` : `data-key="own-${it.id}"`} aria-expanded="${ui.open.has("own-" + it.id)}">${ICO_WHO}${esc(who2 || "Quem traz?")}</button></div>${legacy ? "" : pickPanel("recipe_items", it.id, who2, "src_by")}` : ""}
+            ${legacy ? `<p class="note tnote">Hoje vale para todas as receitas deste ingrediente. Se você mudar aqui, passa a valer receita por receita.</p>` : cur && nRec > 1 && !uni ? `<p class="note tnote">Só os ${esc(fmtQty(it.qty, g.unit))} desta receita saem das compras. O que as outras receitas usam continua lá.</p>` : ""}
+            ${cur ? "" : `<div class="irow"><button class="iwho ${lby ? "" : "none"}" data-act="open" data-key="own-${it.id}" aria-expanded="${ui.open.has("own-" + it.id)}">${ICO_WHO}${esc(lby || "Quem compra?")}</button></div>${pickPanel("recipe_items", it.id, lby, "src_by")}`}
+            ${nRec > 1 && (cur || lby) ? `<label class="chk allrec"><input type="checkbox" data-act="line-all" data-id="${it.id}" ${uni && !ui.open.has("solo-" + it.id) ? "checked" : ""}><span>Vale para as ${nRec} receitas com ${esc(g.name)}</span></label>${uni && ui.open.has("solo-" + it.id) ? `<p class="note tnote">Agora troque a pessoa ou o modo acima: muda só nesta receita.</p>` : ""}` : ""}
+            ${cur ? "" : buyCfg(g, { noSeg: true, noWho: true })}`}` : buyCfg(g)}`}
+          </div>
+          ${ck && by.length ? `<p class="ckby">${(pp => pp.length ? `Conferido por ${esc(pp.join(", "))}.` : "Veio do caderno, conta como conferido.")(by.filter(n => norm(n) !== "caderno"))}</p>` : ""}
+          <div class="iacts">${ck && !mine ? `<button class="btn sm primary" data-act="check" data-id="${it.id}" data-close="1">${CHECK}Está certo</button>` : ""}
+            ${hasCol("pendencias", "recipe_id") && !ui.open.has("q-" + it.id) ? `<button class="ghost" data-act="open" data-key="q-${it.id}">Abrir dúvida</button>` : ""}
+            <button class="ghost iclose" data-act="open" data-key="${it.id}">Fechar</button></div>
+          ${hasCol("pendencias", "recipe_id") && ui.open.has("q-" + it.id) ? `<form class="newrow qform" data-form="add-pend" data-recipe="${r.id}" data-about="${esc(g.name)}" data-item="${it.id}"><input name="subject" placeholder="Pergunte ou conteste (use @ para marcar alguém)" data-sug="mention" autocomplete="off" required aria-label="Dúvida sobre ${esc(g.name)}"><button class="btn">Enviar</button><button type="button" class="ghost" data-act="open" data-key="q-${it.id}">Cancelar</button></form>` : ""}
         </li>`;
       }).join("") || `<li class="empty">Sem ingredientes ainda.</li>`}</ul>
-      <div class="itools"><button class="btn sm" data-act="open" data-key="add-${r.id}" aria-expanded="${ui.open.has("add-" + r.id)}">${ui.open.has("add-" + r.id) ? "Fechar" : flat === true ? "+ Item" : "+ Ingrediente"}</button>
-</div>
+      <div class="itools"><button class="btn sm" data-act="open" data-key="add-${r.id}" aria-expanded="${ui.open.has("add-" + r.id)}">${flat === true ? "+ Item" : "+ Ingrediente"}</button>
+        ${flat === true ? "" : `<button class="btn sm" data-act="open" data-key="add-paste-${r.id}" aria-expanded="${ui.open.has("add-paste-" + r.id)}">${ui.open.has("add-paste-" + r.id) ? "Fechar" : "Colar lista"}</button>`}</div>
+      ${flat !== true && ui.open.has("add-paste-" + r.id) ? `<form class="paste-in" data-form="paste-items" data-id="${r.id}">
+        <textarea name="text" rows="6" required placeholder="Uma linha para cada ingrediente:&#10;500 g carne moída&#10;2 latas de milho&#10;1 cebola" aria-label="Lista de ingredientes"></textarea>
+        <button class="btn primary">Adicionar estes ingredientes</button></form>` : ""}
       ${!ui.open.has("add-" + r.id) ? "" : `<form class="additem" data-form="add-item" data-id="${r.id}">
         <input name="name" placeholder="${flat === true ? "Item" : "Ingrediente"}" data-sug="ings" autocomplete="off" required data-act="ing-hint">
         <input name="qty" placeholder="Qtd" inputmode="decimal">
         <input name="unit" placeholder="${flat === true ? "un, g, lata…" : "g, xícara…"}" autocapitalize="none" data-sug="units" autocomplete="off">
-        <button class="btn">Adicionar</button>
-        ${hasCol("recipe_items", "kind") && flat !== true ? `<label class="kindpick">Grupo <select name="kind"><option value="">Automático</option>${KIND_LABEL.map(k => `<option>${k}</option>`).join("")}</select></label>` : ""}
         <label class="secpick" hidden>Ingrediente novo. Seção do mercado <select name="sector"><option value="">Escolher…</option>${SECTORS.map(x => `<option>${esc(x)}</option>`).join("")}</select></label>
-        ${flat === true ? "" : `<p class="hint">Xícara e colher de sopa de farinha, açúcar, manteiga, leite e parecidos são convertidas para g ou ml.</p>`}
+        ${hasCol("recipe_items", "kind") && flat !== true ? `<select name="kind" class="srcpick" aria-label="Grupo na receita"><option value="">Grupo: o site escolhe pelo nome</option>${KIND_LABEL.map(k => `<option>${k}</option>`).join("")}</select>` : ""}
+        ${SRC() ? `<select name="src" class="srcpick" aria-label="De onde vem"><option value="">Comprar</option><option value="house">A casa de lá já tem</option>${peopleNames().map(n => `<option value="take:${esc(n)}">${esc(n)} traz de casa</option>`).join("")}<option value="take:">Alguém traz (definir depois)</option></select>` : ""}
+        <button class="btn primary">Adicionar</button>
+        <p class="hint addhint">${flat === true ? "" : "Xícara e colher de sopa de farinha, açúcar, manteiga, leite e parecidos viram g ou ml. "}<button type="button" class="inl" data-act="open" data-key="add-${r.id}">Fechar</button></p>
       </form>`}
       ${CK() && flat !== true && items.some(x => !isChk(x)) ? `<div class="ckall"><span>Leu a lista inteira e está tudo certo?</span><button class="btn sm" data-act="check-all" data-id="${r.id}">Conferi tudo</button></div>` : ""}
       ${flat === true || !items.length ? "" : `<div class="listacts"><button class="ghost" data-act="copy-list" data-key="r-${r.id}">Copiar ingredientes</button><button class="ghost" data-act="open" data-key="bulk-r-${r.id}" aria-expanded="${ui.open.has("bulk-r-" + r.id)}">Uma pessoa compra tudo</button></div>${bulkPanel("r-" + r.id)}`}
@@ -805,78 +916,101 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       </button></article>`;
   }
 
+  // topo das listas de Compras e Levar: busca, botão de adicionar, filtros de ligar e desligar e uma linha de resumo com o copiar
+  function listTop(o) {
+    const me = meName(), other = o.who && o.who !== "-" && norm(o.who) !== norm(me);
+    const whoLabel = o.who === "-" ? "Sem responsável" : other ? `Só de ${o.who}` : "Só os meus";
+    return `<div class="shopbar">
+      <div class="srow"><input type="search" id="shop-q" placeholder="Buscar item" value="${esc(ui.q)}" aria-label="Buscar item"><button class="plusbtn" data-act="open" data-key="${o.addKey}" aria-expanded="${ui.open.has(o.addKey)}" aria-label="Adicionar item">${ICO_PLUS}</button></div>
+      ${ui.open.has(o.addKey) ? o.addForm : ""}
+      <div class="seg ptab stabs" role="group" aria-label="Situação">${[["todo", "Ainda falta"], ["done", o.doneLbl], ["house", "Tem na casa"]].filter(x => x[0] !== "house" || o.cnt.house || hasHouse()).map(([v, l]) => `<button data-act="ui-set" data-f="${o.fStatus}" data-v="${v}" aria-pressed="${ui[o.fStatus] === v}">${l}<small>${o.cnt[v]}</small></button>`).join("")}</div>
+      ${ui[o.fStatus] === "house" ? "" : `<div class="fchips2" role="group" aria-label="Filtros">
+        ${me || o.who ? `<button class="fchip" data-act="ui-set" data-f="${o.fWho}" data-v="${o.who ? "" : esc(me)}" aria-pressed="${!!o.who}">${esc(whoLabel)}</button>` : ""}${o.extra || ""}</div>`}
+      <p class="lsum"><span><b>${o.n} ${o.n === 1 ? "item" : "itens"}</b>${ui[o.fStatus] === "todo" ? (o.n === 1 ? " falta" : " faltam") : ui[o.fStatus] === "house" ? " que a casa já tem" : ""}</span>${o.n && ui[o.fStatus] !== "house" ? `<button class="ghost lcopy" data-act="copy-list" data-key="shown">${ICO_COPY}Copiar ${o.n === 1 ? "este" : `estes ${o.n}`}</button>` : ""}</p>
+    </div><p class="empty nohit" hidden>Nada com esse nome aqui. Para pôr na lista, toque no + ao lado da busca: o nome já vai preenchido.</p>`;
+  }
+  // blocos recolhidos no fim das listas: o que já foi comprado (ou separado) e o que a casa de lá já tem
   function vShop() {
     const tot = shopping(), all = buyEntries(tot);
-    const vals = g => [...new Set(all.map(en => keyOf(en, g)))].sort((x, y) => g === "when_buy" ? ((WHEN.indexOf(x) + 99) % 99) - ((WHEN.indexOf(y) + 99) % 99) : (x === NONE[g]) - (y === NONE[g]) || x.localeCompare(y, "pt"));
-    const FK = { fSector: "sector", fStore: "store", fWhen: "when_buy", fType: "type" };
-    for (const k in FK) if (ui[k] && !vals(FK[k]).includes(ui[k])) ui[k] = "";
-    const noQty = en => en.k === "i" && !(tot.get(en.r.id) || {}).qty, nNoQty = all.filter(en => noQty(en) && !isDone(en)).length;
-    if (!nNoQty) ui.fNoQty = "";
-    const shown = all.filter(en => passF(en, { who: ui.fWho, status: ui.fStatus, rev: ui.fRev, sector: ui.fSector, store: ui.fStore, when: ui.fWhen, type: ui.fType }) && (!ui.fNoQty || noQty(en)));
-    const active = ["fWho", "fRev", "fSector", "fStore", "fWhen", "fType", "fNoQty"].filter(k => ui[k]).length;
-    const paid = paidSum(all);
-    const FDEF = [["fWho", "Pessoa", people2()], ["fSector", "Seção", vals("sector").map(x => [x, x])], ["fWhen", "Etapa da compra", vals("when_buy").map(x => [x, x])], ["fStore", "Loja", vals("store").map(x => [x, x])],
-      ...(vals("type").length > 1 ? [["fType", "Comida ou item", vals("type").map(x => [x, x])]] : []), ["fRev", "Conferência", [["ok", "Já conferido"], ["todo", "A conferir"]]]];
-    return `<div class="shopbar">
-      <div class="srow"><input type="search" id="shop-q" placeholder="Buscar item" value="${esc(ui.q)}" aria-label="Buscar item">
-        <select class="grpsel" data-act="ui" data-f="group" aria-label="Agrupar por">${Object.entries(GROUPS).map(([v, l]) => `<option value="${esc(v)}" ${ui.group === v ? "selected" : ""}>Por ${esc(l.toLowerCase())}</option>`).join("")}</select></div>
-      <div class="srow">${seg3("fStatus", ["Tudo", "Falta", "Comprado"])}
-        <button class="btn sm fbtn ${active ? "on" : ""}" data-act="fsheet" data-v="1" aria-haspopup="dialog">Filtros${active ? ` (${active})` : ""}</button></div>
-    </div>
-    ${nNoQty && !ui.fNoQty ? `<button class="mebar" data-act="ui-set" data-f="fNoQty" data-v="1"><b>${nNoQty}</b> ${nNoQty === 1 ? "item sem quantidade definida" : "itens sem quantidade definida"}<span>Ver</span></button>` : ""}
-    ${active ? `<div class="factive">${ui.fNoQty ? `<button class="tagbtn" data-act="ui-set" data-f="fNoQty" data-v="" aria-label="Tirar filtro sem quantidade">Sem quantidade <span aria-hidden="true">✕</span></button>` : ""}${FDEF.filter(([k]) => ui[k]).map(([k, label, opts]) => `<button class="tagbtn" data-act="ui-set" data-f="${k}" data-v="" aria-label="Tirar filtro ${esc(label)}">${esc(label)}: ${esc((opts.find(o => o[0] === ui[k]) || [0, ui[k]])[1])} <span aria-hidden="true">✕</span></button>`).join("")}</div>` : ""}
-    ${ui.fsheet ? `<div class="sheet-bg" data-act="fsheet" data-v=""></div>
-    <section class="sheet" role="dialog" aria-modal="true" aria-label="Filtros de compras">
-      <header><h2>Filtros</h2><button class="btn" id="sheet-x" data-act="fsheet" data-v="">Ver ${shown.length} ${shown.length === 1 ? "item" : "itens"}</button></header>
-      <div class="fsheet">${FDEF.map(([k, label, opts]) => `<label class="fld">${esc(label)}<select data-act="ui" data-f="${k}"><option value="">Todos</option>${opts.map(([v, l]) => `<option value="${esc(v)}" ${ui[k] === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`).join("")}
-        ${active ? `<button class="ghost" data-act="clear-filters">Limpar filtros</button>` : ""}</div>
-    </section>` : ""}
-    ${paid || active || ui.fStatus ? `<p class="hint">${paid ? `R$ ${money.format(paid)} pagos até agora (${esc(paidBy(all))}). ` : ""}${active || ui.fStatus ? `Mostrando ${shown.length} de ${all.length} itens.` : ""}</p>` : ""}
+    const GR = { sector: "Por seção", when_buy: "Por quando comprar", store: "Por loja", owner: "Por pessoa" };
+    if (!GR[ui.group]) ui.group = "sector";
+    if (ui.fSector && !all.some(en => keyOf(en, "sector") === ui.fSector)) ui.fSector = "";
+    hideOwner = !!ui.fWho && ui.fWho !== "-";
+    const inHouse = ui.fStatus === "house", byS = st2 => all.filter(en => passF(en, { who: ui.fWho, status: st2, sector: ui.fSector }));
+    const shown = inHouse ? [] : byS(ui.fStatus);
+    bulk.set("shown", { name: hideOwner ? "Compras: " + ui.fWho : "Compras", list: shown });
+    const houseL = lineEntries("house"), paid = paidSum(all), house = S.ingredients.filter(i => tot.has(i.id) && isAtHouse(i)).sort((a, b) => a.name.localeCompare(b.name, "pt")), houseX = S.extras.filter(e => e.buy && e.at_house), houseP = partEntries("house", tot);
+    const cnt = { todo: byS("todo").length, done: byS("done").length, house: house.length + houseL.length + houseX.length + houseP.length };
+    const out = `${listTop({ who: ui.fWho, fWho: "fWho", fStatus: "fStatus", n: inHouse ? cnt.house : shown.length, cnt, doneLbl: "Já comprado", addKey: "newbuy",
+      addForm: `<form class="newrow one" data-form="add-extra" data-buy="1"><input name="item" placeholder="O que comprar (fora das receitas)" value="${esc(ui.q)}" required><button class="btn">Adicionar</button></form>`,
+      extra: `<select class="pill gsel" data-act="ui" data-f="group" aria-label="Agrupar">${Object.entries(GR).map(([v, l]) => `<option value="${v}" ${ui.group === v ? "selected" : ""}>${l}</option>`).join("")}</select>${ui.fSector ? `<button class="fchip" data-act="ui-set" data-f="fSector" data-v="" aria-pressed="true" aria-label="Tirar filtro ${esc(ui.fSector)}">${esc(ui.fSector)} ✕</button>` : ""}` })}
+    ${inHouse ? (cnt.house ? `<p class="hint">Ficam fora das compras. Vale confirmar com o dono da casa.</p>
+      <ul class="plain houselist">${house.map(i => `<li><span>${esc(i.name)}</span><button class="ghost" data-act="unhouse" data-id="${i.id}">Voltar para as compras</button></li>`).join("")}${houseL.map(x => `<li><span>${esc(x.r.name)} <small class="note">${esc(fmtQty(x.r.qty, x.r.unit))}, só para ${esc(x.r.rec.name)}</small></span><button class="ghost" data-act="line-src" data-id="${x.r.id}" data-v="">Voltar para as compras</button></li>`).join("")}${houseP.map(x => `<li><span>${esc(x.r.name)} <small class="note">${esc(fmtQty(x.r.qty, x.r.unit))}, só essa quantidade</small></span><button class="ghost" data-act="part-del" data-id="${x.r.id}">Voltar para as compras</button></li>`).join("")}${houseX.map(e => `<li><span>${esc(e.item)}</span><button class="ghost" data-act="xhouse" data-id="${e.id}">Voltar para as compras</button></li>`).join("")}</ul>` : `<p class="empty">Nada marcado como "a casa já tem". Marque dentro do item ou do ingrediente na receita.</p>`)
+      : groupList(shown, ui.group, tot, "h2", "shop", shown.length <= 12) || `<p class="empty">${!all.length ? "Nada para comprar: o cardápio está vazio." : ui.fStatus === "todo" ? "Nada faltando aqui." : ui.fStatus === "done" ? "Nada comprado ainda." : "Nenhum item com esses filtros."}</p>`}
     ${shown.some(en => en.k === "i" && revMap.has(en.r.id)) ? `<p class="shoplegend" aria-hidden="true"><i class="qdot"></i>quantidade de receita ainda não conferida</p>` : ""}
-    ${groupList(shown, ui.group, tot, "h2", active || ui.fStatus ? "shopf" : "shop", !!(active || ui.fStatus)) || `<p class="empty">${all.length ? "Nenhum item com esses filtros." : "Nada para comprar: o cardápio está vazio."}</p>`}
-    <button class="btn sm addx" data-act="open" data-key="newbuy" aria-expanded="${ui.open.has("newbuy")}">${ui.open.has("newbuy") ? "Fechar" : "+ Outro item para comprar"}</button>
-    ${ui.open.has("newbuy") ? `<form class="newrow" data-form="add-extra" data-buy="1"><input name="item" placeholder="O que comprar" required><button class="btn">Adicionar</button></form>` : ""}
-    <p class="hint">O que vem de casa fica na aba Levar. Itens de Levar e Entretenimento marcados com "Precisa comprar" aparecem aqui.</p>`;
+    ${paid ? `<p class="hint">Pago até agora: R$ ${money.format(paid)} (${esc(paidBy(all))}).</p>` : ""}`;
+    hideOwner = false; return out;
+  }
+  // pergunta antes de tirar um ingrediente das compras: tudo, ou só o que vai em algumas receitas
+  function mvBox(i) {
+    if (!ui.mv || ui.mv.id !== i.id) return "";
+    const to = ui.mv.v, e = (TOT && TOT.get(i.id)) || { qty: 0, uses: [] }, buyNow = !isHome(i) && !isAtHouse(i), rest = buyNow ? buyState("i", i, e.qty).rest : 0;
+    return `<div class="mvbox" role="group" aria-label="${to === "take" ? "Alguém traz" : "A casa já tem"}">
+            <p><b>${to === "take" ? "Quem traz de casa, e quanto?" : "A casa tem tudo ou só uma parte?"}</b></p>
+            ${to === "take" ? `<select aria-label="Quem traz"><option value="">Quem traz?</option>${peopleNames().map(n => `<option ${norm(n) === norm(myName()) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>` : ""}
+            <button class="btn primary" data-act="mv-apply" data-id="${i.id}" data-v="all">Tudo: ${esc(fmtQty(e.qty, i.unit))}</button>
+            ${PARTS() && buyNow && rest > 0 ? `<p class="note">Ou só uma quantidade. O resto continua nas compras.</p>
+            <div class="mvqrow"><label class="bq"><input class="mvq" inputmode="decimal" placeholder="quanto" aria-label="Quantidade"><span>${esc(i.unit || "")}</span></label><button class="btn" data-act="mv-apply" data-id="${i.id}" data-v="qty">Só essa quantidade</button></div>` : ""}
+            <button class="ghost" data-act="mv-cancel">Cancelar</button></div>`;
+  }
+  // configuração de compra de um ingrediente, igual em Compras e dentro da receita:
+  // quem compra ou leva, depois comprar / alguém traz / a casa já tem, e a faixinha (seção, quando, loja) que abre a edição
+  function buyCfg(i, o = {}) {
+    const take = isHome(i) && !isAtHouse(i), cur = isAtHouse(i) ? "house" : isHome(i) ? "take" : "buy", ie = ui.open.has("ie-" + i.id), w = realWhen(i) || "A definir";
+    const ow = i.owner || "", parts = SRC() && !take && hasLineBy(i), rest = parts ? restQty(i) : 0;
+    return `${o.noWho ? "" : `<div class="irow">${parts && !rest ? `<span class="note">Tudo já tem responsável nas receitas.</span>` : `<button class="iwho ${ow ? "" : "none"}" data-act="open" data-key="own-${i.id}" aria-expanded="${ui.open.has("own-" + i.id)}" aria-label="${take ? "Quem vai levar" : "Quem vai comprar"}: ${esc(ow || "ninguém ainda")}. Trocar">${ICO_WHO}${esc(parts ? (ow ? `${ow}: ${fmtQty(rest, i.unit)}` : `Quem compra os ${fmtQty(rest, i.unit)} sem responsável?`) : ow || (take ? "Quem traz?" : "Quem compra?"))}</button>`}${o.extra || ""}</div>
+      ${parts && rest && ui.open.has("own-" + i.id) ? `<p class="note tnote">Vale só para os ${esc(fmtQty(rest, i.unit))} que ainda não têm responsável. O que já está reservado nas receitas não muda.</p>` : ""}
+      ${parts && !rest ? "" : pickPanel("ingredients", i.id, ow)}`}
+      ${o.noSeg ? "" : `<div class="seg iseg" role="group" aria-label="Comprar ou levar">${[["buy", "Comprar"], ["take", "Alguém traz"], ["house", "A casa já tem"]].filter(x => x[0] !== "house" || hasHouse()).map(([v, l]) => `<button data-act="plan-quick" data-id="${i.id}" data-v="${v}" aria-pressed="${ui.mv && ui.mv.id === i.id ? ui.mv.v === v : cur === v}">${l}</button>`).join("")}</div>`}
+      ${o.noSeg ? "" : mvBox(i)}
+      ${o.mid || ""}
+      <button class="imetab" data-act="open" data-key="ie-${i.id}" aria-expanded="${ie}"><span>${esc([secOf(i) || "sem seção", cur === "buy" ? w.toLowerCase() : "", i.store, isFreeze(i) && cur === "buy" ? "dá para congelar" : ""].filter(Boolean).join(" · "))}</span><u>${ie ? "Fechar edição" : "Editar"}</u></button>
+      ${ie ? `<div class="iedit"><div class="grid2">
+        ${cur !== "buy" ? "" : `<label class="fld">Quando comprar<select data-act="plan" data-id="${i.id}">${[...new Set(WHEN.slice(bfCol() ? 1 : 0).concat(w))].filter(x => WHEN.includes(x)).map(x => `<option value="w:${esc(x)}" ${x === w ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>`}
+        <label class="fld">Seção do mercado${inp("ingredients", i.id, "sector", secOf(i), 'data-sug="sectors" autocomplete="off"')}</label>
+        <label class="fld">Loja${inp("ingredients", i.id, "store", i.store, 'data-sug="stores" autocomplete="off" placeholder="Mercado, atacado, feira…"')}</label>
+        ${o.name ? `<label class="fld">Nome (vale para todas as receitas)${inp("ingredients", i.id, "name", i.name)}</label>
+        <label class="fld">Unidade${inp("ingredients", i.id, "unit", i.unit, 'data-sug="units" autocomplete="off"')}</label>` : ""}
+        <label class="fld">Embalagem${inp("ingredients", i.id, "buy_hint", i.buy_hint, 'placeholder="ex.: 2 pacotes de 500 g"')}${o.stale || ""}</label>
+      </div>
+      ${cur !== "buy" || !hasCol("ingredients", "can_freeze") ? "" : chk("ingredients", i.id, "can_freeze", isFreeze(i), "Dá para comprar antes e congelar")}</div>` : ""}`;
   }
   function vItem(i, e, g) {
     const open = ui.open.has(i.id), st = buyState("i", i, e.qty), done = st.done, pend = revMap.get(i.id);
     const hintDup = (() => { const m = norm(i.buy_hint).replace(/^~\s*/, "").match(/^([\d.,]+)\s*([a-zç]*)$/); if (!m) return false; const f = norm(fmtQty(e.qty, i.unit)).match(/^([\d.,]+)\s*(.*)$/); return !!f && num(m[1]) === num(f[1]) && (!m[2] || m[2].slice(0, 3) === f[2].slice(0, 3)); })();
     const stale = !!i.buy_hint && i.hint_qty != null && Math.abs(Number(i.hint_qty) - e.qty) > 1e-6;
+    const sp = SRC() && !isHome(i) ? splitOf(i) : new Map(), nPeople = [...sp.keys()].filter(Boolean).length, ow = effOwn(i);
+    const fw = ui.tab === "shop" && ui.fWho && ui.fWho !== "-" ? ui.fWho : "", share = fw && sp.size > 1 ? shareOf(i, fw) : 0, part2 = !st.off && share > 0 && share < e.qty - 1e-6;
     return `<li class="item ${done ? "done" : ""} ${st.part ? "part" : ""}" data-name="${esc(norm(i.name))}">
       ${tick("ingredients", i.id, "bought", done, (isHome(i) ? "Separado: " : "Comprado: ") + i.name)}
       <button class="imain" data-act="open" data-key="${i.id}" aria-expanded="${open}">
-        <span class="iname2">${esc(i.name)}</span><span class="iqty2">${pend ? `<i class="qdot" title="Quantidade a conferir"></i><span class="sr">a conferir: </span>` : ""}${st.part ? `<b class="partq">${esc(String(round3(st.got)).replace(".", ","))} de </b>` : ""}${esc(fmtQty(e.qty, i.unit))}</span>
-        <span class="isub">${stale || hintDup ? "" : esc(i.buy_hint)}</span>
-        <span class="chips">${(() => { const t = [
-
-          i.owner ? `<span class="tag who">${esc(i.owner)}</span>` : "",
-          noBuys ? (i.bought && i.bought_by ? `<span class="tag ok">pago por ${esc(i.bought_by)}</span>` : "") : st.names.length ? `<span class="tag ok">${isHome(i) ? "separado por" : "comprado por"} ${esc(st.names.join(", "))}</span>` : "",
-          st.part ? `<span class="tag sug">falta ${esc(fmtQty(st.rest, i.unit))}</span>` : "",
-          g !== "sector" && secOf(i) ? `<span class="tag ${SECTORS.includes(secOf(i)) ? "sec-" + SECTORS.indexOf(secOf(i)) : ""}">${esc(secOf(i))}</span>` : "",
-          g !== "when_buy" && whenOf(i) && !isHome(i) ? `<span class="tag t-when">${esc(whenOf(i))}</span>` : "",
-          isFreeze(i) && !isHome(i) ? `<span class="tag t-frz">congelar</span>` : "",
-          g !== "store" && i.store ? `<span class="tag t-store">${esc(i.store)}</span>` : ""].filter(Boolean);
-          return open || t.length <= 2 ? t.join("") : t.slice(0, 2).join("") + `<span class="tag">+${t.length - 2}</span>`; })()}</span>
+        <span class="iname2">${esc(i.name)}${ownBadge(ow)}</span><span class="iqty2">${pend && !isHome(i) ? `<i class="qdot" title="Quantidade ainda não conferida"></i><span class="sr">quantidade não conferida: </span>` : ""}${(st.part || (st.off && !done)) && !part2 ? `<b class="partq">falta </b>` : ""}${!e.qty && isHome(i) ? "" : st.off && st.T <= EPS ? "nada a comprar" : esc(fmtQty(part2 ? share : st.part ? st.rest : st.off ? st.T : e.qty, i.unit))}</span>
+        ${subline([part2 ? `<b class="splitw">${norm(fw) === norm(meName()) ? "sua parte" : "parte de " + esc(fw)} · total ${esc(fmtQty(e.qty, i.unit))}</b>` : sp.size > 1 ? `<b class="splitw">${nPeople > 1 ? "compra dividida: " : ""}${esc(splitText(i, i.unit))}</b>` : "", st.part || st.off ? `<b class="noown">de ${esc(fmtQty(e.qty, i.unit))} no total</b>` : "", st.off ? esc(st.parts.map(b => partTxt(b, i.unit)).join(" · ")) : "", st.part ? esc(`${st.names.length ? st.names.join(", ") + " já " : "já "}${isHome(i) ? (st.names.length ? "separou" : "separado") : (st.names.length ? "comprou" : "comprado")} ${fmtQty(st.got, i.unit)}`) : "", stale || hintDup ? "" : esc(i.buy_hint), open || !i.note || (i.buy_hint && !stale && !hintDup) ? "" : esc(cut(i.note, 56))])}
       </button>
+      ${ui.open.has("ask-" + i.id) ? (mine => `<div class="askbox" role="group" aria-label="Quanto você comprou"><p><b>Você comprou tudo ou só a sua parte?</b></p>
+        <button class="btn primary" data-act="ask-buy" data-id="${i.id}" data-v="mine">Só a minha parte: ${esc(fmtQty(mine, i.unit))}</button>
+        <button class="btn" data-act="ask-buy" data-id="${i.id}" data-v="all">Tudo o que falta: ${esc(fmtQty(st.rest, i.unit))}</button>
+        <button class="ghost" data-act="open" data-key="ask-${i.id}">Cancelar</button></div>`)(askMine(i, st)) : ""}
       ${open ? `<div class="ibody">
-        ${buysBlock("i", i, e.qty, i.unit, isHome(i))}
-        <div class="fld">${isHome(i) ? "Quem vai levar" : "Quem vai comprar"}<div class="pickwrap">${pickBtn(i.id, i.owner)}</div>${pickPanel("ingredients", i.id, i.owner)}</div>
-        <label class="fld">Observação${area("ingredients", i.id, "note", i.note, "Marca, tipo, onde achar")}</label>
-        ${pend ? `<p class="uses warnline">Quantidade a conferir em: ${pend.map(esc).join(", ")}.</p>` : ""}
-        <p class="uses">Usado em:</p>
-        <ul class="useslist">${e.uses.map(u => `<li><button class="ghost" data-act="open-recipe" data-id="${u.id}">${esc(u.name)}</button><span>${esc(fmtQty(u.qty, i.unit))}${u.times > 1 ? " × " + u.times : ""}</span></li>`).join("")}</ul>
-        ${ui.open.has("ie-" + i.id) ? `<div class="iedit"><p class="iedit-h">Dados do item <small>valem para todas as receitas</small></p>
-        <div class="grid2">
-          <label class="fld">Nome${inp("ingredients", i.id, "name", i.name)}</label>
-          <label class="fld">Unidade${inp("ingredients", i.id, "unit", i.unit, 'data-sug="units" autocomplete="off"')}</label>
-          <label class="fld">Embalagem${inp("ingredients", i.id, "buy_hint", i.buy_hint)}${stale ? `<span class="stale">Escrito quando o total era ${esc(fmtQty(Number(i.hint_qty), i.unit))}. Atualize ou apague.</span>` : ""}</label>
-          ${planSel(i)}
-          <label class="fld">Seção do mercado${inp("ingredients", i.id, "sector", secOf(i), 'data-sug="sectors" autocomplete="off"')}</label>
-          <label class="fld">Loja${inp("ingredients", i.id, "store", i.store, 'data-sug="stores" autocomplete="off" placeholder="Mercado, atacado, feira…"')}</label>
-        </div>
-        ${isHome(i) || !hasCol("ingredients", "can_freeze") ? "" : chk("ingredients", i.id, "can_freeze", isFreeze(i), "Dá para comprar antes e congelar")}</div>` : ""}
-        <div class="ifoot"><button class="ghost" data-act="open" data-key="ie-${i.id}" aria-expanded="${ui.open.has("ie-" + i.id)}">${ui.open.has("ie-" + i.id) ? "Esconder dados do item" : "Editar item"}</button><button class="btn sm" data-act="open" data-key="${i.id}">Fechar</button></div>
-      </div>` : (i.note ? `<p class="inote">${esc(i.note)}</p>` : "")}
+        <div class="iuse" aria-label="Usado em">${e.uses.map(u => `<button class="iuse-r" data-act="open-recipe" data-id="${u.id}"><span>${pend && pend.includes(u.name) ? `<i class="qdot" title="Quantidade ainda não conferida"></i><span class="sr">não conferida: </span>` : ""}${esc(u.name)}</span><b>${esc(fmtQty(u.qty, i.unit))}${u.times > 1 ? " × " + u.times : ""}${sp.size > 1 ? ` · ${u.by || i.owner ? esc((u.by || i.owner) + " compra") : "sem responsável"}` : ""}</b></button>`).join("")}${[...lineEntries("take"), ...lineEntries("house")].filter(x => x.r.ing.id === i.id).map(x => { const it = get("recipe_items", x.r.id);
+          return `<button class="iuse-r off" data-act="open-recipe" data-id="${x.r.rec.id}"><span>${esc(x.r.rec.name)}</span><b>${esc(fmtQty(x.r.qty, i.unit))} · ${it.src === "take" ? esc((x.r.owner || "alguém") + " traz") : "a casa tem"}</b></button>`; }).join("")}</div>
+        ${st.parts.map(b => `<p class="note partrow">${esc(partTxt(b, i.unit).replace(/^a casa/, "A casa"))}${b.kind === "take" ? " de casa" : ""}. Já saiu do total a comprar. <button class="inl" data-act="part-del" data-id="${b.id}">Voltar para as compras</button></p>`).join("")}
+        ${buyCfg(i, { name: true,
+          extra: !noBuys && !st.rows.length ? `<button class="btn sm" data-act="buy-add" data-k="i" data-id="${i.id}">${e.qty > 0 ? (isHome(i) ? "Separei só uma parte" : "Comprei só uma parte") : "Registrar valor pago"}</button>` : "",
+          mid: `${noBuys || st.rows.length ? buysBlock("i", i, e.qty, i.unit, isHome(i)) : ""}<label class="fld">Observação${area("ingredients", i.id, "note", i.note, "Marca, tipo, onde achar")}</label>`,
+          stale: stale ? `<span class="stale">Escrito quando o total era ${esc(fmtQty(Number(i.hint_qty), i.unit))}. Atualize ou apague.</span>` : "" })}
+        <div class="ifoot"><span></span><button class="btn sm" data-act="open" data-key="${i.id}">Fechar</button></div>
+      </div>` : ""}
     </li>`;
   }
 
@@ -905,7 +1039,6 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       return `<a class="lchip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${LINK_ICO}<span><b>${esc(site)}</b>${desc ? `<small>${esc(desc)}</small>` : ""}</span></a>`; }).join("")}</div>`; };
   const pendText = p => [p.subject, p.detail, ...S.comments.filter(c => c.pend_id === p.id).map(c => c.body)].join(" ");
   const myName = () => client ? (peopleNames().find(n => norm(n) === norm(who)) || who || "") : meName();
-  const tagsMe = p => { const me = norm(myName()), re = mentionRe(); return !!me && !!re && !p.done && [...pendText(p).matchAll(re)].some(m => norm(m[1]) === me); };
   function thread(p) {
     const cs = S.comments.filter(c => c.pend_id === p.id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
     return `<div class="thread">
@@ -915,68 +1048,84 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
         return `<div class="msg"><p><b>${esc(c.author || "Sem nome")} <small>${fmtWhen(c.created_at)}</small></b>${rich(c.body)}</p>${own ? `<span class="acts">
           <button class="icon" data-act="open" data-key="ec-${c.id}" aria-label="Editar comentário"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg></button>
           <button class="icon" data-act="del" data-t="comments" data-id="${c.id}" aria-label="Apagar comentário"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg></button></span>` : ""}</div>`; }).join("")}
-      ${ui.open.has("cm-" + p.id) ? `<form class="newrow cform" data-form="add-comment" data-pend="${p.id}"><input name="body" placeholder="Escreva (use @ para marcar alguém)" data-sug="mention" autocomplete="off" required aria-label="Comentar em ${esc(p.subject)}"><button class="btn">Enviar</button></form>` : ""}</div>`;
+      <form class="newrow one cform" data-form="add-comment" data-pend="${p.id}"><input name="body" placeholder="Responder (use @ para chamar alguém)" data-sug="mention" autocomplete="off" required aria-label="Responder em ${esc(p.subject)}"><button class="btn">Enviar</button></form></div>`;
+  }
+  // conversa de uma dúvida: quem falou por último, se eu participei, se me marcaram e eu ainda não respondi
+  function talk(p) {
+    const me = norm(myName()), re = mentionRe();
+    const ms = [{ who: p.author || "", t: Date.parse(p.created_at) || 0, text: [p.subject, p.detail].filter(Boolean).join(". ") },
+      ...S.comments.filter(c => c.pend_id === p.id).map(c => ({ who: c.author || "", t: Date.parse(c.created_at) || 0, text: c.body, c: true }))].sort((a, b) => a.t - b.t);
+    const isMe = m => !!me && norm(m.who) === me, mineL = ms.filter(isMe), myLast = mineL.length ? mineL[mineL.length - 1].t : 0, last = ms[ms.length - 1];
+    const tagged = !!me && !!re && ms.some(m => !isMe(m) && m.t >= myLast && [...String(m.text).matchAll(re)].some(x => norm(x[1]) === me));
+    return { ms, last, mine: mineL.length > 0, tag: !p.done && tagged, reply: !p.done && !tagged && mineL.length > 0 && !isMe(last), fresh: !isMe(last) && last.t > seenAt() };
+  }
+  // o que espera por mim: marcações sem resposta minha, respostas ao que escrevi, e as minhas outras conversas abertas
+  function forMe() {
+    const l = S.pendencias.map(p => [p, talk(p)]);
+    return { tag: l.filter(x => x[1].tag), reply: l.filter(x => x[1].reply), quiet: l.filter(x => !x[0].done && x[1].mine && !x[1].tag && !x[1].reply) };
   }
   function pendRow(p, inRecipe) {
+    const tk = talk(p), open = ui.open.has("p-" + p.id), rec = !inRecipe && p.recipe_id && get("recipes", p.recipe_id), n = tk.ms.length - 1;
     const key = norm(String(p.subject).split(":")[0]);
     const sug = S.recipes.filter(r => key && (norm(r.name).includes(key) || key.includes(norm(r.name))));
     const others = S.recipes.filter(r => !sug.includes(r)).sort((a, b) => a.name.localeCompare(b.name, "pt"));
-    const o = r => `<option value="${r.id}">${esc(r.name)}</option>`;
-    return `<li class="${p.done ? "done" : ""}" data-pid="${p.id}" data-txt="${esc(norm(p.subject + " " + (p.detail || "")))}">
-      ${tick("pendencias", p.id, "done", p.done, "Resolvido: " + p.subject)}
-      <div>${ui.open.has("ep-" + p.id) ? `<form class="pedit" data-form="edit-pend" data-id="${p.id}"><input name="subject" value="${esc(p.subject)}" required aria-label="Texto da pendência"><textarea name="detail" rows="${Math.min(8, Math.max(2, Math.ceil(String(p.detail || "").length / 34)))}" placeholder="Detalhe (opcional)" aria-label="Detalhe">${esc(p.detail)}</textarea><div><button class="btn">Salvar</button><button type="button" class="ghost" data-act="open" data-key="ep-${p.id}">Cancelar</button></div></form>`
-        : `<strong>${rich(p.subject)}</strong>${p.detail ? `<p>${rich(p.detail)}</p>` : ""}${p.author ? `<small class="pby">${esc(p.author)}${fmtWhen(p.created_at) ? ", " + fmtWhen(p.created_at) : ""}</small>` : ""}`}
-        ${noComments ? area("pendencias", p.id, "answer", p.answer, p.kind === "Dúvida" ? "Resposta" : "Comentário") : thread(p)}
-        <div class="pacts">${noComments ? "" : `<button class="ghost" data-act="open" data-key="cm-${p.id}" aria-expanded="${ui.open.has("cm-" + p.id)}">${ui.open.has("cm-" + p.id) ? "Fechar" : "Comentar"}</button>`}${!hasCol("pendencias", "recipe_id") ? "" : inRecipe ? `<button class="ghost" data-act="pend-out" data-id="${p.id}" aria-label="Tirar da receita">Desvincular</button>`
-          : `<button class="ghost" data-act="open" data-key="lk-${p.id}" aria-expanded="${ui.open.has("lk-" + p.id)}" aria-label="Vincular a uma receita">Vincular</button>`}
-        <span class="acts">${ui.open.has("ep-" + p.id) ? "" : `<button class="icon" data-act="open" data-key="ep-${p.id}" aria-label="Editar pendência"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg></button>`}
-        <button class="icon" data-act="del" data-t="pendencias" data-id="${p.id}" aria-label="Excluir pendência"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg></button></span></div>
-        ${!inRecipe && ui.open.has("lk-" + p.id) ? `<div class="linker"><input type="search" class="lk-q" placeholder="Buscar receita" aria-label="Buscar receita">
-          <div class="lk-list">${[...sug, ...others].map(r => `<button class="tagbtn" data-act="pend-link" data-id="${p.id}" data-r="${r.id}" data-name="${esc(norm(r.name))}">${esc(r.name)}</button>`).join("")}</div></div>` : ""}</div></li>`;
+    const last = n ? `<b>${esc(tk.last.who || "Alguém")}:</b> ${esc(cut(tk.last.text, 90))}` : esc(cut(p.detail || "", 110));
+    const pills = `${tk.tag ? `<span class="tag sug">marcaram você</span>` : tk.reply ? `<span class="tag ok">${tk.fresh ? "resposta nova" : "responderam"}</span>` : ""}${tk.fresh && !tk.tag && !tk.reply && !p.done ? `<span class="tag new">nova</span>` : ""}${p.done ? `<span class="tag">resolvida</span>` : ""}${rec ? `<span class="tag t-rec">${esc(rec.name)}</span>` : ""}${n ? `<span class="pn">${n} ${n === 1 ? "resposta" : "respostas"}</span>` : ""}`;
+    const PEN = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>`;
+    return `<li class="prow2 ${p.done ? "done" : ""} ${open ? "open" : ""}" data-pid="${p.id}" data-txt="${esc(norm(p.subject + " " + (p.detail || "")))}">
+      <button class="phead" data-act="open" data-key="p-${p.id}" aria-expanded="${open}"><strong>${esc(p.subject)}</strong>${tk.last.t ? `<small class="pwhen">${n ? "resp. " : ""}${fmtWhen(tk.last.t)}</small>` : ""}${!open && last ? `<span class="plast">${last}</span>` : ""}${pills ? `<span class="pmeta">${pills}</span>` : ""}</button>
+      ${open ? `<div class="pbody">${ui.open.has("ep-" + p.id) ? `<form class="pedit" data-form="edit-pend" data-id="${p.id}"><input name="subject" value="${esc(p.subject)}" required aria-label="Texto da dúvida"><textarea name="detail" rows="${Math.min(8, Math.max(2, Math.ceil(String(p.detail || "").length / 34)))}" placeholder="Detalhe (opcional)" aria-label="Detalhe">${esc(p.detail)}</textarea><div><button class="btn">Salvar</button><button type="button" class="ghost" data-act="open" data-key="ep-${p.id}">Cancelar</button></div></form>`
+        : `${p.detail ? `<p class="pdet">${rich(p.detail)}</p>` : ""}${p.author ? `<small class="pby">${esc(p.author)}${fmtWhen(p.created_at) ? ", " + fmtWhen(p.created_at) : ""}</small>` : ""}`}
+        ${noComments ? area("pendencias", p.id, "answer", p.answer, "Resposta") : thread(p)}
+        <div class="pacts"><button class="ghost" data-act="pend-done" data-id="${p.id}" data-v="${p.done ? "" : "1"}">${p.done ? "Reabrir" : "Marcar como resolvida"}</button>
+          ${!hasCol("pendencias", "recipe_id") ? "" : p.recipe_id ? `<button class="ghost" data-act="pend-out" data-id="${p.id}">Tirar da receita</button>` : `<button class="ghost" data-act="open" data-key="lk-${p.id}" aria-expanded="${ui.open.has("lk-" + p.id)}">É sobre uma receita</button>`}
+          <span class="acts">${ui.open.has("ep-" + p.id) ? "" : `<button class="icon" data-act="open" data-key="ep-${p.id}" aria-label="Editar dúvida">${PEN}</button>`}
+          <button class="icon" data-act="del" data-t="pendencias" data-id="${p.id}" aria-label="Excluir dúvida">${TRASH}</button></span></div>
+        ${!p.recipe_id && ui.open.has("lk-" + p.id) ? `<div class="linker"><input type="search" class="lk-q" placeholder="Buscar receita" aria-label="Buscar receita">
+          <div class="lk-list">${[...sug, ...others].map(r => `<button class="tagbtn" data-act="pend-link" data-id="${p.id}" data-r="${r.id}" data-name="${esc(norm(r.name))}">${esc(r.name)}</button>`).join("")}</div></div>` : ""}</div>` : ""}</li>`;
   }
   function vPend() {
-    // as dúvidas de receita aparecem aqui também, agrupadas pela receita, para a conversa ficar num lugar só
-    const recOf = p => (p.recipe_id && get("recipes", p.recipe_id)) || null;
+    const f = forMe(), nMe = f.tag.length + f.reply.length, nMine = nMe + f.quiet.length, recOf = p => (p.recipe_id && get("recipes", p.recipe_id)) || null;
+    const open = S.pendencias.filter(p => !p.done), done = S.pendencias.filter(p => p.done);
+    if (!ui.pTab) ui.pTab = nMine ? "me" : "all";
     const withRec = [...new Set(S.pendencias.map(recOf).filter(Boolean))].sort((a, b) => a.name.localeCompare(b.name, "pt"));
     if (ui.pRec && ui.pRec !== "none" && !withRec.some(r => r.id === ui.pRec)) ui.pRec = "";
-    const mine = S.pendencias.filter(tagsMe);
-    if (!mine.length) ui.pMe = false;
-    const list = (ui.pMe ? mine : S.pendencias).filter(p => ui.pMe || ((!ui.pStatus || (ui.pStatus === "done") === !!p.done) && (!ui.pRec || (ui.pRec === "none" ? !recOf(p) : p.recipe_id === ui.pRec))));
-    const free = list.filter(p => !recOf(p)), kinds = [...new Set(free.map(p => p.kind))];
-    const recs = withRec.filter(r => list.some(p => p.recipe_id === r.id));
-    const row = p => pendRow(p, !!recOf(p));
-    return `<button class="btn sm" data-act="open" data-key="newpend" aria-expanded="${ui.open.has("newpend")}">${ui.open.has("newpend") ? "Fechar" : "+ Pendência"}</button>
-    ${ui.open.has("newpend") ? `<form class="newrow" data-form="add-pend">
-      <input name="subject" placeholder="Assunto" required><input name="detail" placeholder="Qual é a dúvida? Use @ para marcar alguém" data-sug="mention" autocomplete="off">
-      <button class="btn primary">Adicionar pendência</button></form>` : ""}
-    ${mine.length ? `<button class="mebar" data-act="ui-set" data-f="pMe" data-v="${ui.pMe ? "" : "1"}" aria-pressed="${!!ui.pMe}"><b>${mine.length}</b> ${mine.length === 1 ? "pendência marca você" : "pendências marcam você"}<span>${ui.pMe ? "Ver todas" : "Ver"}</span></button>` : ""}
-    <div class="pfilter">${seg3("pStatus", ["Todas", "Abertas", "Resolvidas"])}
-      ${pill("pRec", "Receita", [["none", "Sem receita"], ...withRec.map(r => [r.id, r.name])])}</div>
-    ${S.pendencias.length > 5 ? `<input type="search" id="pend-q" placeholder="Buscar nas pendências" aria-label="Buscar nas pendências">` : ""}
-    ${kinds.map(k => {
-      const l = free.filter(p => p.kind === k).sort(byPos);
-      return `<section class="pgrp"><h2>${esc(kinds.length > 1 ? k : "Gerais")} <small>${l.length}</small></h2><ul class="pend">${l.map(row).join("")}</ul></section>`;
-    }).join("")}
-    ${recs.map(r => { const l = list.filter(p => p.recipe_id === r.id).sort(byPos);
-      return `<section class="pgrp"><h2><button class="h2link" data-act="open-recipe" data-id="${r.id}">${esc(r.name)}</button> <small>${l.length}</small></h2><ul class="pend">${l.map(row).join("")}</ul></section>`; }).join("")}
-    ${list.length ? "" : `<p class="empty">${S.pendencias.length ? "Nenhuma pendência com esses filtros." : "Nenhuma pendência ainda."}</p>`}`;
+    const lastT = p => talk(p).last.t, byNew = (a, b) => lastT(b) - lastT(a) || byPos(a, b);
+    const sec = (title, l, note) => l.length ? `<section class="pgrp"><h2 class="plab">${title} <small>${l.length}</small></h2>${note ? `<p class="hint">${note}</p>` : ""}<ul class="pend">${[...l].sort(byNew).map(p => pendRow(p)).join("")}</ul></section>` : "";
+    const tab = (v, label, n, hot) => `<button data-act="ui-set" data-f="pTab" data-v="${v}" aria-pressed="${ui.pTab === v}">${label}${hot ? `<b>${n}</b>` : `<small>${n}</small>`}</button>`;
+    let body;
+    if (ui.pTab === "me") body = (sec("Marcaram você", f.tag.map(x => x[0]), "Esperam a sua resposta. Saem daqui quando você responde ou quando a dúvida é resolvida.")
+      + sec("Responderam ao que você escreveu", f.reply.map(x => x[0])) + sec("Você abriu ou comentou, sem resposta nova", f.quiet.map(x => x[0])))
+      || `<p class="empty">Nada seu em aberto. Aqui aparece o que marcarem você e tudo que você abrir ou comentar.</p>`;
+    else {
+      const base = (ui.pTab === "done" ? done : open).filter(p => !ui.pRec || (ui.pRec === "none" ? !recOf(p) : p.recipe_id === ui.pRec));
+      if (ui.pOrder === "rec") body = sec("Gerais, sem receita", base.filter(p => !recOf(p))) + withRec.map(r => sec(esc(r.name), base.filter(p => p.recipe_id === r.id))).join("");
+      else { const t0 = new Date().setHours(0, 0, 0, 0), wk = Date.now() - 7 * 864e5, age = p => { const t = lastT(p); return !t ? 3 : t >= t0 ? 0 : t >= wk ? 1 : 2; };
+        body = ["Atualizadas hoje", "Nos últimos 7 dias", "Mais antigas", "Sem data (vieram da planilha)"].map((title, k) => sec(title, base.filter(p => age(p) === k))).join(""); }
+      body = body || `<p class="empty">${ui.pRec ? "Nenhuma dúvida dessa receita aqui." : ui.pTab === "done" ? "Nenhuma dúvida resolvida ainda." : "Nenhuma dúvida em aberto."}</p>`;
+    }
+    return `<form class="newrow one pnew" data-form="add-pend"><input name="subject" placeholder="Escrever uma dúvida para o grupo" data-sug="mention" autocomplete="off" required aria-label="Nova dúvida"><button class="btn">Enviar</button></form>
+    <div class="seg ptab" role="group" aria-label="Quais dúvidas mostrar">${tab("me", "Para mim", nMe || nMine, nMe > 0)}${tab("all", "Abertas", open.length)}${tab("done", "Resolvidas", done.length)}</div>
+    ${ui.pTab === "me" ? `<p class="hint pexp">O que marcaram você e tudo que você abriu ou comentou e ainda está aberto.</p>`
+      : `<div class="pfilter">${pill("pOrder", "Mais recentes primeiro", [["rec", "Separar por receita"]])}${pill("pRec", "Todas as receitas", [["none", "Sem receita"], ...withRec.map(r => [r.id, r.name])])}</div>`}
+    ${S.pendencias.length > 5 ? `<input type="search" id="pend-q" placeholder="Buscar nas dúvidas" aria-label="Buscar nas dúvidas">` : ""}
+    ${body}`;
   }
 
   function vTake() {
     const tot = shopping(), all = takeEntries(tot);
-    const shown = all.filter(en => passF(en, { who: ui.tWho, status: ui.tStatus }));
-    const orphans = all.filter(en => !en.r.owner && !isDone(en)), orphan = orphans.map(nameOf);
-    bulk.set("orphans", { name: "Sem responsável", list: orphans });
-    return `${orphan.length ? `<div class="warnbar"><span><b>${orphan.length}</b> ${orphan.length === 1 ? "item sem responsável" : "itens sem responsável"}</span>
-      <span class="warn-acts"><button class="ghost" data-act="open" data-key="bulk-orphans">Atribuir</button>${ui.tWho === "-" ? `<button class="ghost" data-act="ui-set" data-f="tWho" data-v="">Ver todos</button>` : `<button class="ghost" data-act="ui-set" data-f="tWho" data-v="-">Ver</button>`}</span>
-      ${bulkPanel("orphans")}</div>` : ""}
-    <div class="frow">${seg3("tStatus", ["Tudo", "Falta", "Separado"])}${pill("tWho", "Pessoa", people2())}</div>
-    ${ui.tWho || ui.tStatus ? `<button class="ghost clearf" data-act="clear-take">Limpar filtros</button>` : ""}
-    ${groupList(shown, "origin", tot, "h2", "take") || `<p class="empty">${all.length ? "Nenhum item com esses filtros." : "Nada na lista ainda."}</p>`}
-    <form class="newrow" data-form="add-extra"><input name="item" placeholder="Adicionar item de uso geral" required><button class="btn">Adicionar</button></form>
-    ${(h => h.length ? `<details class="unused"><summary>Já tem na casa (${h.length})</summary><p class="hint">Não entram em Compras nem em Levar. Vale confirmar com o dono da casa.</p>
-      <ul class="plain">${h.map(i => `<li><span>${esc(i.name)}</span><button class="ghost" data-act="unhouse" data-id="${i.id}">Voltar para as compras</button></li>`).join("")}</ul></details>` : "")(S.ingredients.filter(i => tot.has(i.id) && isAtHouse(i)).sort((a, b) => a.name.localeCompare(b.name, "pt")))}
-    <p class="hint">Marcar "Precisa comprar" manda o item para a aba Compras. Os itens de cada atividade são criados na aba Entretenimento, e os suprimentos da casa, na aba Casa.</p>`;
+    hideOwner = !!ui.tWho && ui.tWho !== "-";
+    const inHouse = ui.tStatus === "house", byS = st2 => all.filter(en => passF(en, { who: ui.tWho, status: st2 })), houseX = S.extras.filter(e => !e.buy && e.at_house);
+    const shown = inHouse ? [] : byS(ui.tStatus), cnt = { todo: byS("todo").length, done: byS("done").length, house: houseX.length };
+    bulk.set("shown", { name: hideOwner ? "Levar: " + ui.tWho : "Levar", list: shown });
+    const acts = [...S.activities].sort(byPos), orphans = hideOwner ? all.filter(en => !en.r.owner && !isDone(en)).length : 0;
+    const out = `${listTop({ who: ui.tWho, fWho: "tWho", fStatus: "tStatus", n: inHouse ? cnt.house : shown.length, cnt, doneLbl: "Já separado", addKey: "newtake",
+      addForm: `<form class="newrow" data-form="add-extra"><input name="item" placeholder="O que levar" value="${esc(ui.q)}" required>${acts.length ? `<select name="activity" aria-label="Para quê"><option value="">Cada um leva</option>${acts.map(a => `<option value="${a.id}">Para: ${esc(a.name)}</option>`).join("")}</select>` : ""}<button class="btn">Adicionar</button></form>` })}
+    ${inHouse ? (cnt.house ? `<p class="hint">Ninguém precisa levar: a casa de lá já tem. Vale confirmar com o dono da casa.</p>
+      <ul class="plain houselist">${houseX.map(e => { const a = e.activity_id && get("activities", e.activity_id); return `<li><span>${esc(e.item)}${a ? ` <small class="note">${esc(a.name)}</small>` : ""}</span><button class="ghost" data-act="xhouse" data-id="${e.id}">Voltar para Levar</button></li>`; }).join("")}</ul>` : `<p class="empty">Nada marcado como "a casa já tem". Abra um item e marque "A casa já tem".</p>`)
+      : groupList(shown, hideOwner ? "kind3" : "owner", tot, "h2", "take", shown.length <= 12) || `<p class="empty">${!all.length ? "Nada na lista ainda." : ui.tStatus === "todo" ? "Nada faltando aqui." : ui.tStatus === "done" ? "Nada separado ainda." : "Nenhum item com esses filtros."}</p>`}
+    ${!inHouse && orphans ? `<button class="ltail" data-act="ui-set" data-f="tWho" data-v="-"><span><b>${orphans} ${orphans === 1 ? "item do grupo" : "itens do grupo"} sem responsável</b></span>${CHEV}</button>` : ""}`;
+    hideOwner = false; return out;
   }
 
   function vHome() {
@@ -1024,21 +1173,24 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     const me = meName();
     const opts = names.some(n => norm(n) === norm(me)) || !me ? names : names.concat(me);
     if (!me) return `<p class="lead">Cadastre as pessoas do grupo em Ajustes para ver a lista de cada uma.</p><button class="btn" data-go="cfg">Abrir Ajustes</button>`;
-    const tot = shopping();
-    const buyAll = buyEntries(tot).filter(en => isMine(en.r.owner, me)), takeAll = takeEntries(tot).filter(en => isMine(en.r.owner, me));
-    const sectors = [...new Set([...buyAll, ...takeAll].map(en => keyOf(en, "sector")))].sort((a, b) => a.localeCompare(b, "pt"));
-    if (ui.mSector && !sectors.includes(ui.mSector)) ui.mSector = "";
-    const buy = buyAll.filter(en => passF(en, { status: ui.mStatus, sector: ui.mSector })), take = takeAll.filter(en => passF(en, { status: ui.mStatus, sector: ui.mSector }));
-    const cnt = l => `<small>${l.filter(isDone).length}/${l.length}</small>`, paid = paidSum(buyAll);
-    return `<div class="shopbar">
-      <div class="ptabs" role="group" aria-label="Lista de quem">${opts.map(n => `<button data-act="ui-set" data-f="me" data-v="${esc(n)}" aria-pressed="${norm(n) === norm(me)}"><i aria-hidden="true">${esc(n.trim()[0] || "?")}</i>${esc(n)}</button>`).join("")}</div>
+    const tot = shopping(), allBuy = buyEntries(tot);
+    const buyAll = allBuy.filter(en => isMine(ownOf(en), me)), takeAll = takeEntries(tot).filter(en => isMine(ownOf(en), me));
+    const paid = payRows(allBuy).filter(b => norm(b.who) === norm(me)).reduce((t, b) => t + (Number(b.paid) || 0), 0);
+    const self = norm(me) === norm(myName()), f = self ? forMe() : null;
+    const card = (t, title, l, verbDone, emptyGo) => { const d = l.filter(en => doneFor(en, me)).length, left = l.length - d;
+      return `<button class="dcard" data-act="my-go" data-t="${t}" data-s="${left ? "todo" : ""}" ${l.length ? "" : `data-all="1"`}><span class="tile-t">${title}</span>
+        ${!l.length ? `<span class="dc-n"><i>Nada no nome de ${esc(me)}</i></span><span class="tile-s">${emptyGo}</span>`
+        : `<span class="dc-n">${left ? `<b>${left}</b><i>${left === 1 ? "item falta" : "itens faltam"}</i>` : `<i>Tudo ${verbDone}</i>`}</span><span class="tile-s">${d} de ${l.length} prontos${t === "shop" && paid ? ` · já pagou R$ ${money.format(paid)}` : ""}</span>
+        <span class="tile-bar" aria-hidden="true"><i style="width:${Math.round(100 * d / l.length)}%"></i></span>`}</button>`; };
+    const drow = (n, one, many, key) => `<button class="drow ${n ? "" : "zero"}" data-act="pend-go" data-tab="me" ${key ? `data-key="${key}"` : ""}><b>${n}</b><span>${n === 1 ? one : many}</span>${CHEV}</button>`;
+    return `<label class="seeing">Vendo a lista de <select class="pill" data-act="ui" data-f="me" aria-label="Lista de quem">${opts.map(n => `<option value="${esc(n)}" ${norm(n) === norm(me) ? "selected" : ""}>${esc(n)}${norm(n) === norm(myName()) ? " (você)" : ""}</option>`).join("")}</select></label>
+    <div class="dash">
+      ${card("shop", "Comprar", buyAll, "comprado", "Ver o que está sem responsável em Compras")}
+      ${card("take", "Levar", takeAll, "separado", "Ver o que está sem responsável em Levar")}
+      ${f ? `<div class="dcard wide dtalk"><span class="tile-t">Dúvidas</span>${f.tag.length + f.reply.length + f.quiet.length
+        ? drow(f.tag.length, "marca você e espera resposta", "marcam você e esperam resposta") + drow(f.reply.length, "resposta ao que você escreveu", "respostas ao que você escreveu") + drow(f.quiet.length, "outra conversa sua, sem novidade", "outras conversas suas, sem novidade", "pquiet")
+        : `<span class="tile-s">Nenhuma conversa sua em aberto.</span>`}</div>` : ""}
     </div>
-    <div class="frow">${seg3("mStatus", ["Tudo", "Falta", "Feito"])}${pill("mSector", "Seção", sectors.map(x => [x, x]))}</div>
-    ${(bulk.set("mine-all", { name: "Lista de " + me, list: [...buyAll, ...takeAll] }), "")}<p class="minehint"><span>O que está no nome de ${esc(me)} ou marcado para todos.${paid ? ` Pago: R$ ${money.format(paid)}.` : ""}</span><button class="ghost" data-act="copy-list" data-key="mine-all">Copiar lista</button>${ui.mSector || ui.mStatus ? `<button class="ghost" data-act="clear-mine">Limpar filtros</button>` : ""}</p>
-    <h2 class="sec">Comprar ${cnt(buyAll)}</h2>
-    ${groupList(buy, "sector", tot, "h3", "mb") || `<p class="empty">${buyAll.length ? "Nenhuma compra com esses filtros." : "Nenhuma compra. Defina os responsáveis na aba Compras."}</p>`}
-    <h2 class="sec">Levar ${cnt(takeAll)}</h2>
-    ${groupList(take, "origin", tot, "h3", "mt") || `<p class="empty">${takeAll.length ? "Nenhum item com esses filtros." : "Nenhum item para levar. Defina os responsáveis na aba Levar."}</p>`}
     ${norm(me) === norm(myName()) && !noPrivate ? (pv => `<h2 class="sec">Só para mim <small>${pv.filter(p => p.done).length}/${pv.length}</small></h2>
     <p class="hint">Só você vê esta lista, em qualquer aparelho em que entrar. Boa para a sua mala.</p>
     <ul class="shop xlist plist">${pv.map(p => `<li class="prow ${p.done ? "done" : ""}">${tick("private", p.id, "done", p.done, "Feito: " + p.item)}<input data-act="set" data-t="private" data-id="${p.id}" data-f="item" value="${esc(p.item)}" aria-label="Item: ${esc(p.item)}"><button class="x" data-act="del" data-t="private" data-id="${p.id}" aria-label="Tirar ${esc(p.item)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6"/></svg></button></li>`).join("")}</ul>
@@ -1046,7 +1198,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
   }
 
   const BK_ORDER = ["people", "ingredients", "recipes", "days", "activities", "recipe_items", "menu", "extras", "pendencias", "comments", "buys"];
-  const BK_LABEL = { people: "pessoas", ingredients: "ingredientes", recipes: "receitas", days: "dias", activities: "atividades", recipe_items: "linhas de receita", menu: "pratos no cardápio", extras: "itens avulsos", pendencias: "pendências", comments: "comentários", buys: "compras registradas" };
+  const BK_LABEL = { people: "pessoas", ingredients: "ingredientes", recipes: "receitas", days: "dias", activities: "atividades", recipe_items: "linhas de receita", menu: "pratos no cardápio", extras: "itens avulsos", pendencias: "dúvidas", comments: "comentários", buys: "compras registradas" };
   function downloadBackup(tag = "copia") {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify({ exportado_em: new Date().toISOString(), dados: Object.fromEntries(Object.entries(S).filter(([t]) => t !== "private")) }, null, 1)], { type: "application/json" }));
@@ -1096,7 +1248,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     }
     const hit = n => norm(n).includes(k), nameOf = en => en.k === "x" ? en.r.item : en.r.name;
     const uses = id => [...new Set(S.recipe_items.filter(x => x.ingredient_id === id).map(x => get("recipes", x.recipe_id)).filter(r => r && recipeCount(r)).map(r => r.name))];
-    const itemRow = tab => en => { const u = en.k === "i" ? uses(en.r.id) : [], info = [en.k === "r" ? "receita levada pronta" : keyOf(en, "sector"), en.r.owner || "sem responsável", u.length ? "em " + u.slice(0, 3).join(", ") + (u.length > 3 ? " e mais " + (u.length - 3) : "") : ""].filter(Boolean).join(", ");
+    const itemRow = tab => en => { const u = en.k === "i" ? uses(en.r.id) : [], info = [en.k === "r" ? "receita levada pronta" : keyOf(en, "sector"), ownOf(en) || "sem responsável", u.length ? "em " + u.slice(0, 3).join(", ") + (u.length > 3 ? " e mais " + (u.length - 3) : "") : ""].filter(Boolean).join(", ");
       return `<li><button class="rowlink" data-act="find-go" data-k="item" data-tab="${tab}" data-v="${esc(norm(nameOf(en)))}">${esc(nameOf(en))}<small>${esc(info)}</small></button></li>`; };
     const grp = (title, list, row) => list.length ? `<h3>${title} <small>${list.length}</small></h3><ul class="plain">${list.slice(0, FIND_MAX).map(row).join("")}</ul>${list.length > FIND_MAX ? `<p class="hint">E mais ${list.length - FIND_MAX}. Escreva mais letras para afinar.</p>` : ""}` : "";
     const byName = (a, b) => nameOf(a).localeCompare(nameOf(b), "pt");
@@ -1105,7 +1257,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       grp("Compras", buyEntries(tot).filter(en => hit(nameOf(en))).sort(byName), itemRow("shop")),
       grp("Levar", takeEntries(tot).filter(en => hit(nameOf(en))).sort(byName), itemRow("take")),
       grp("Já tem na casa", S.ingredients.filter(i => tot.has(i.id) && isAtHouse(i) && hit(i.name)).map(r => ({ k: "i", r })).sort(byName), itemRow("home")),
-      grp("Pendências", S.pendencias.filter(p => hit(p.subject) || hit(p.detail)), p => `<li><button class="rowlink" data-act="find-go" data-k="pend" data-v="${esc(cut(p.subject || p.detail, 40).replace(/…$/, ""))}">${esc(cut(p.subject || p.detail, 70))}<small>${p.done ? "resolvida" : "em aberto"}</small></button></li>`)
+      grp("Dúvidas", S.pendencias.filter(p => hit(p.subject) || hit(p.detail)), p => `<li><button class="rowlink" data-act="note-go" data-id="${p.id}">${esc(cut(p.subject || p.detail, 70))}<small>${p.done ? "resolvida" : "em aberto"}</small></button></li>`)
     ].join("");
     return out || `<p class="empty">Nada com esse nome.</p>`;
   }
@@ -1113,7 +1265,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     return `<div class="sheet-bg" data-act="find" data-v=""></div>
     <section class="sheet find" role="dialog" aria-modal="true" aria-label="Buscar e ir para outra tela">
       <header><h2>Buscar</h2><button class="btn" id="sheet-x" data-act="find" data-v="">Fechar</button></header>
-      <input type="search" id="find-q" placeholder="Item, receita ou pendência" value="${esc(ui.fq || "")}" aria-label="Buscar em todo o site" autocomplete="off" enterkeyhint="search">
+      <input type="search" id="find-q" placeholder="Item, receita ou dúvida" value="${esc(ui.fq || "")}" aria-label="Buscar em todo o site" autocomplete="off" enterkeyhint="search">
       <div id="find-out">${findOut()}</div>
     </section>`;
   }
@@ -1138,25 +1290,26 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
   function notices() {
     const me = norm(myName()), re = mentionRe(), out = [];
     const tags = t => !!me && !!re && [...String(t || "").matchAll(re)].some(m => norm(m[1]) === me);
+    const inMine = p => !!me && (norm(p.author) === me || S.comments.some(c => c.pend_id === p.id && norm(c.author) === me));
     for (const c of S.comments) {
       const p = get("pendencias", c.pend_id), t = Date.parse(c.created_at);
-      if (p && t && c.author && norm(c.author) !== me) out.push({ t, who: c.author, text: c.body, p, reply: true, me: tags(c.body) });
+      if (p && t && c.author && norm(c.author) !== me) out.push({ t, who: c.author, text: c.body, p, reply: true, tag: tags(c.body), me: tags(c.body) || inMine(p) });
     }
     for (const p of S.pendencias) {
       const t = Date.parse(p.created_at);
-      if (t && p.author && norm(p.author) !== me) out.push({ t, who: p.author, text: [p.subject, p.detail].filter(Boolean).join(". "), p, reply: false, me: tags(p.subject + " " + (p.detail || "")) });
+      if (t && p.author && norm(p.author) !== me) out.push({ t, who: p.author, text: [p.subject, p.detail].filter(Boolean).join(". "), p, reply: false, tag: tags(p.subject + " " + (p.detail || "")), me: tags(p.subject + " " + (p.detail || "")) });
     }
     return out.sort((a, b) => b.t - a.t);
   }
   function bellBtn() {
     const s = seenAt(), l = notices().filter(n => n.t > s), me = l.filter(n => n.me).length, n = l.length;
-    const label = !n ? "Avisos" : me ? `Avisos: ${me === 1 ? "1 marca você" : me + " marcam você"}, ${n} ${n === 1 ? "novo" : "novos"} no total` : `Avisos: ${n} ${n === 1 ? "novo" : "novos"}`;
+    const label = !n ? "Avisos" : me ? `Avisos: ${me} para você, ${n} ${n === 1 ? "novo" : "novos"} no total` : `Avisos: ${n} ${n === 1 ? "novo" : "novos"}`;
     return `<button class="findbtn bellbtn${me ? " at" : n ? " new" : ""}" data-act="notes" data-v="1" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${BELL_D}</svg>${n ? `<b>${me || n}</b>` : ""}</button>`;
   }
   function notesSheet() {
     const since = ui.noteSince || seenAt(), list = notices().slice(0, NOTE_MAX);
     const row = n => {
-      const rec = n.p.recipe_id && get("recipes", n.p.recipe_id), what = n.me ? "marcou você" : n.reply ? "comentou" : "abriu uma dúvida";
+      const rec = n.p.recipe_id && get("recipes", n.p.recipe_id), what = n.tag ? "marcou você" : n.reply ? (n.me ? "respondeu ao que você escreveu" : "comentou") : "abriu uma dúvida";
       const where = n.reply ? cut(n.p.subject || n.p.detail, 60) : rec ? rec.name : "";
       return `<li class="${n.me ? "me" : ""}"><button class="rowlink" data-act="note-go" data-id="${n.p.id}"><span class="nh"><b>${esc(n.who)}</b> ${what}${where ? ` em ${esc(where)}` : ""}</span><span class="nt">${esc(cut(n.text, 150))}</span><small>${fmtWhen(n.t)}</small></button></li>`;
     };
@@ -1174,10 +1327,10 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
   }
   // histórico de alterações: quem grava é o banco (migration-11); o site só lê, quando a tela abre
   const LOG_F = { name: "nome", unit: "unidade", sector: "seção", when_buy: "momento da compra", buy_hint: "dica de compra", bought: "comprado", from_home: "leva de casa", owner: "responsável", note: "observação", store: "loja", paid: "valor pago", bought_by: "quem pagou", hint_qty: "quantidade de compra", can_freeze: "pode congelar", bf: "Black Friday", at_house: "já tem na casa",
-    block: "tipo", serves: "serve", weekly: "semana toda", notes: "notas", prep: "modo de preparo", reviewed: "conferida", reviewed_by: "conferida por", brought: "levada pronta", brought_done: "separada", qty: "quantidade", suggested: "sugestão da IA", veg: "vegetariano", checked_by: "conferido por", kind: "grupo",
-    date: "data", people: "pessoas", veg_guest: "tem vegetariano", breakfast: "café da manhã", veg_option: "opção vegetariana", subject: "assunto", detail: "texto", answer: "resposta", done: "resolvido", recipe_id: "receita", ingredient_id: "ingrediente", day_id: "dia", pend_id: "pendência", activity_id: "atividade", grp: "lista", item: "item", buy: "precisa comprar", body: "texto", author: "autor", created_at: "criado em" };
+    block: "tipo", serves: "serve", weekly: "semana toda", notes: "notas", prep: "modo de preparo", reviewed: "conferida", reviewed_by: "conferida por", brought: "levada pronta", brought_done: "separada", qty: "quantidade", suggested: "sugestão da IA", veg: "vegetariano", checked_by: "conferido por", src: "de onde vem", src_by: "quem traz", src_done: "separado", kind: "grupo",
+    date: "data", people: "pessoas", veg_guest: "tem vegetariano", breakfast: "café da manhã", veg_option: "opção vegetariana", subject: "assunto", detail: "texto", answer: "resposta", done: "resolvido", recipe_id: "receita", ingredient_id: "ingrediente", day_id: "dia", pend_id: "dúvida", activity_id: "atividade", grp: "lista", item: "item", buy: "precisa comprar", body: "texto", author: "autor", created_at: "criado em" };
   const LOG_REF = { recipe_id: "recipes", ingredient_id: "ingredients", activity_id: "activities", pend_id: "pendencias", day_id: "days" };
-  const LOG_T = [["recipes", "Receitas"], ["recipe_items", "Ingredientes das receitas"], ["ingredients", "Compras"], ["menu", "Cardápio"], ["days", "Dias"], ["pendencias", "Pendências"], ["comments", "Comentários"], ["extras", "Levar e atividades"], ["buys", "Compras registradas"], ["activities", "Atividades"], ["people", "Pessoas"]];
+  const LOG_T = [["recipes", "Receitas"], ["recipe_items", "Ingredientes das receitas"], ["ingredients", "Compras"], ["menu", "Cardápio"], ["days", "Dias"], ["pendencias", "Dúvidas"], ["comments", "Comentários"], ["extras", "Levar e atividades"], ["buys", "Compras registradas"], ["activities", "Atividades"], ["people", "Pessoas"]];
   const LOG_N = 150;
   const cut = (v, n) => { const t = String(v ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
   const logDay = v => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(v || "")); return m ? `${Number(m[3])}/${m[2]}` : String(v || ""); };
@@ -1208,9 +1361,9 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       if (keys.length === 1 && keys[0] === "checked_by") { const [a, b] = d.checked_by; return [`${String(b || "").length > String(a || "").length ? "conferiu" : "tirou a conferência de"} ${L} em ${R}`, ""]; }
       return [`alterou ${L} em ${R}`, det()];
     }
-    const thing = { recipes: "a receita ", ingredients: "o ingrediente ", days: "o dia ", pendencias: "a pendência ", comments: "o comentário ", people: "a pessoa ", activities: "a atividade ", extras: "o item " }[x.tbl] || "";
+    const thing = { recipes: "a receita ", ingredients: "o ingrediente ", days: "o dia ", pendencias: "a dúvida ", comments: "o comentário ", people: "a pessoa ", activities: "a atividade ", extras: "o item " }[x.tbl] || "";
     const name = x.tbl === "days" ? `<b>${esc(logDay(x.label))}</b>` : L;
-    const where = !C ? "" : x.tbl === "comments" ? ` na pendência ${C}` : x.tbl === "pendencias" || x.tbl === "extras" ? ` (${C})` : "";
+    const where = !C ? "" : x.tbl === "comments" ? ` na dúvida ${C}` : x.tbl === "pendencias" || x.tbl === "extras" ? ` (${C})` : "";
     const obj = thing + name + where;
     if (x.op === "I") return [`criou ${obj}`, ""];
     if (x.op === "D") return [`apagou ${obj}`, ""];
@@ -1279,8 +1432,8 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     <h2>O que fazer</h2>
     <ol class="steps">
       <li><b>Confira as receitas que você conhece</b><span>Abra a receita e marque cada ingrediente que está certo, com a quantidade. Se algo estiver errado, toque no nome e ajuste.</span><button class="inl" data-go="recipes">Abrir Receitas</button></li>
-      <li><b>Escolha o que você compra ou leva</b><span>Em Compras e em Levar, toque no item e ponha o seu nome. Tudo que é seu aparece junto em Minha lista. Comprou só uma parte? Abra o item e registre a sua compra, com a quantidade e o valor.</span><button class="inl" data-go="shop">Abrir Compras</button></li>
-      <li><b>Responda as pendências</b><span>São as dúvidas do grupo. As que citam o seu nome aparecem com um número no ícone de Pendências.</span><button class="inl" data-go="pend">Abrir Pendências</button></li>
+      <li><b>Escolha o que você compra ou leva</b><span>Em Compras e em Levar, toque no item e ponha o seu nome. Tudo que é seu aparece junto em Minha parte. Comprou só uma parte? Abra o item e registre a sua compra, com a quantidade e o valor.</span><button class="inl" data-go="shop">Abrir Compras</button></li>
+      <li><b>Responda as dúvidas</b><span>São as perguntas do grupo. O sininho, no alto, avisa quando marcam você ou respondem ao que você escreveu.</span><button class="inl" data-go="pend">Abrir Dúvidas</button></li>
     </ol>
     <h2>O que cada sinal quer dizer</h2>
     <dl class="legend">
@@ -1290,11 +1443,11 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       ${row(LEAF_H, "Ingrediente da alternativa vegetariana do prato.")}
       ${row(`<span class="vflag miss">${LEAF_H}falta vegetariana</span>`, "O dia tem alguém vegetariano e nenhum prato atende. Vira <q>a conferir</q> quando existe uma opção, e <q>ok</q> depois que ela é conferida.")}
       ${row(`<i class="qdot"></i>`, "Em Compras: a quantidade vem de uma receita que ainda não foi conferida e pode mudar.")}
-      ${row(`<svg class="shico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>`, "No alto de todas as telas: procura item, receita ou pendência pelo nome e leva a qualquer tela.")}
+      ${row(`<svg class="shico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>`, "No alto de todas as telas: procura item, receita ou dúvida pelo nome e leva a qualquer tela.")}
       ${row(`<svg class="shico" viewBox="0 0 24 24" aria-hidden="true">${BELL_D}</svg>`, "No alto de todas as telas: avisa quando outra pessoa comenta ou abre uma dúvida. O número fica dourado quando marcaram você.")}
       ${row(`<b class="mention">@Nome</b>`, "Num comentário, escreva @ e o nome de alguém do grupo. A pessoa recebe um aviso em destaque no sininho.")}
     </dl>
-    <p class="hint">Apagou algo sem querer? Fica 7 dias na lixeira, em Ajustes. Para qualquer outra dúvida, crie uma pendência.</p>
+    <p class="hint">Apagou algo sem querer? Fica 7 dias na lixeira, em Ajustes. Para qualquer outra dúvida, escreva na aba Dúvidas.</p>
     ${installBox()}`;
   }
   function vCfg() {
@@ -1310,7 +1463,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     <h2>Cópia e exportação</h2>
     <div class="actlist">
       <button class="actrow" data-act="backup"><span><b>Baixar cópia de segurança</b><small>Guarda tudo num arquivo, menos as listas particulares.</small></span>${CH}</button>
-      <button class="actrow" data-act="xlsx"><span><b>Exportar planilha</b><small>Compras, o que levar, cardápio, receitas e pendências.</small></span>${CH}</button>
+      <button class="actrow" data-act="xlsx"><span><b>Exportar planilha</b><small>Compras, o que levar, cardápio, receitas e dúvidas.</small></span>${CH}</button>
       <label class="actrow filebtn"><span><b>Restaurar de uma cópia</b><small>Traz de volta o que foi apagado ou alterado depois dela.</small></span>${CH}<input type="file" id="bk-file" class="sr" accept="application/json,.json"></label>
     </div>
     ${ui.bk ? `<div class="bkbox" role="group" aria-label="Restaurar cópia de segurança">
@@ -1336,26 +1489,39 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
   }
   function vStart() {
     const tot = shopping(), buy = buyEntries(tot), take = takeEntries(tot), me = meName();
-    const mine = [...buy, ...take].filter(en => isMine(en.r.owner, me));
+    const mine = [...buy, ...take].filter(en => isMine(ownOf(en), me));
     const days = [...S.days].sort((a, b) => a.date.localeCompare(b.date));
     let n = null;
     if (days[0]) { const [y, m, dd] = days[0].date.split("-").map(Number); n = Math.ceil((new Date(y, m - 1, dd) - new Date().setHours(0, 0, 0, 0)) / 864e5); }
     const next = WHEN.map(w => [w, buy.filter(en => keyOf(en, "when_buy") === w && !isDone(en)).length]).find(([, c]) => c);
     const act = S.recipes.filter(r => recipeCount(r) && r.block !== "Casa"), open = S.pendencias.filter(p => !p.done).length;
     const nextIds = new Set(next ? buy.filter(en => en.k === "i" && keyOf(en, "when_buy") === next[0] && !isDone(en)).map(en => en.r.id) : []);
-    const buyNo = buy.filter(en => !en.r.owner && !isDone(en)).length, takeNo = take.filter(en => !en.r.owner && !isDone(en)).length;
+    const buyNo = buy.filter(en => !ownOf(en) && !isDone(en)).length, takeNo = take.filter(en => !en.r.owner && !isDone(en)).length;
     const todo = new Map();
     S.recipe_items.forEach(it => { if (!nextIds.has(it.ingredient_id)) return; const r = get("recipes", it.recipe_id); if (r && !isRev(r) && recipeCount(r) && !(CK() && isChk(it))) todo.set(r.id, (todo.get(r.id) || 0) + 1); });
     const cnt = (l, f) => l.filter(f).length;
     // quase tudo sem dono ainda: convite neutro; sobrando poucos: alerta com o número
     const noOwner = (n, total) => !n ? "" : n > total / 2 ? `<span class="tile-a soft">Distribuir responsáveis</span>` : `<span class="tile-a">${n} sem responsável</span>`;
     const tile = (tab, sec, title, big, small, sub, cls = "", alert = "") => `<button class="tile ${cls}" data-go="${tab}" data-sec="${sec}"><span class="tile-t">${title}</span><span class="tile-n">${big}<i>${small}</i></span><span class="tile-s">${sub}</span>${alert}${typeof small === "string" && small[0] === "/" && Number(small.slice(1)) ? `<span class="tile-bar" aria-hidden="true"><i style="width:${Math.round(100 * big / Number(small.slice(1)))}%"></i></span>` : ""}</button>`;
+    // primeira visita neste aparelho: os três passos, até a pessoa tocar em "Entendi"
+    let seenIntro = true; try { seenIntro = !!ui.introOk || !!localStorage.getItem("an-intro"); } catch { /* sem armazenamento: não insiste */ }
+    const intro = seenIntro ? "" : `<section class="intro"><h2>Como usar</h2><ol><li>Confira as receitas que você conhece.</li><li>Ponha seu nome no que você compra ou leva.</li><li>Responda as dúvidas do grupo.</li></ol>
+      <div><button class="btn primary sm" data-act="intro-ok">Entendi</button><button class="ghost" data-go="help">Ver com mais detalhe</button></div></section>`;
+    // o que é da pessoa vem antes dos totais do grupo
+    const myBuy = buy.filter(en => isMine(ownOf(en), me) && !doneFor(en, me)).length, myTake = take.filter(en => isMine(ownOf(en), me) && !doneFor(en, me)).length, myTag = (f => f.tag.length + f.reply.length)(forMe());
+    const fyRow = (n, one, many, attrs) => n ? `<button class="fy-row chev" ${attrs}><b>${n}</b><span>${n === 1 ? one : many}</span></button>` : "";
+    const foryou = !me ? "" : `<section class="foryou"><h2>Para você${client ? "" : `, ${esc(me)}`}</h2>
+      ${fyRow(myBuy, "item seu para comprar", "itens seus para comprar", 'data-act="my-go" data-t="shop" data-s="todo"') + fyRow(myTake, "item seu para levar", "itens seus para levar", 'data-act="my-go" data-t="take" data-s="todo"') + fyRow(myTag, "dúvida espera você", "dúvidas esperam você", 'data-act="go-mentions"')
+        || `<p class="fy-none">${mine.length ? "Tudo o que está no seu nome já foi resolvido." : "Nada no seu nome ainda."}${buyNo + takeNo ? ` Ainda há ${buyNo + takeNo} ${buyNo + takeNo === 1 ? "item sem responsável" : "itens sem responsável"}: escolha o que você compra ou leva.` : ""}</p>
+        ${buyNo + takeNo ? `<div class="fy-go">${buyNo ? `<button class="btn sm" data-go="shop">Ver Compras</button>` : ""}${takeNo ? `<button class="btn sm" data-go="take">Ver Levar</button>` : ""}</div>` : ""}`}
+    </section>`;
     const waves = [0, 1, 2, 3, 4, 5, 6].map(k => { const y = 10 + k * 12, a = k % 2 ? 7 : -7; return `<path d="M-20 ${y} C 60 ${y + a}, 140 ${y - a}, 220 ${y} S 380 ${y + a}, 460 ${y} S 620 ${y - a}, 700 ${y} S 860 ${y + a}, 940 ${y}"/>`; }).join("");
     return `<section class="hero">
       <div class="top-row"><span class="hbrand"><b>Ano Novo 26/27</b><small>${days.length ? (f => `${f(days[0].date)} a ${f(days[days.length - 1].date)}`)(d => { const [, m, dd] = d.split("-").map(Number); return `${dd} de ${["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"][m - 1]}`; }) : ""}</small></span><span class="tr-r">${FINDBTN}${bellBtn()}${acct()}</span></div>
       ${n === null ? "" : n > 0 ? `<p class="count"><b>${n}</b><span>${n === 1 ? "dia para" : "dias para"}<br>a viagem</span></p>` : `<p class="count"><b>Já</b><span>estamos<br>na viagem</span></p>`}
       <svg class="waves7" viewBox="0 0 900 96" preserveAspectRatio="none" aria-hidden="true">${waves}</svg>
     </section>
+    ${intro}${foryou}
     <h2 class="vh">Cardápio da semana</h2>
     <div class="hbox"><div class="strip">${days.map(d => { const L = dayLabel(d, true), ds = S.menu.filter(m => m.day_id === d.id).sort(byPos).map(m => get("recipes", m.recipe_id)).filter(Boolean);
       return `<button class="sday ${d.veg_guest ? "veg" : ""}" data-act="goto-day" data-id="${d.id}"><span class="sd-h"><b>${L.dd}</b><span>${L.wk}</span></span>${ds.length ? byCat(ds).map(([b, l]) => b === "Jantar" ? `<em class="main">${esc(l.map(r => short(r.name)).join(", "))}</em>`
@@ -1363,12 +1529,12 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     ${next ? `<div class="nextbuy"><button class="nb-main" data-go="shop"><span>Próxima etapa de compras</span><strong>${esc(next[0])}</strong><em>${next[1]} ${next[1] === 1 ? "item por comprar" : "itens por comprar"}</em></button>
       ${todo.size ? `<button class="nb-sub chev" data-act="open" data-key="todo" aria-expanded="${ui.open.has("todo")}">${todo.size} ${todo.size === 1 ? "receita dessa etapa ainda tem" : "receitas dessa etapa ainda têm"} quantidade estimada</button>` : `<span class="nb-ok">As receitas dessa etapa já foram conferidas.</span>`}</div>
     ${todo.size && ui.open.has("todo") ? `<ul class="plain">${[...todo].map(([id, c]) => `<li><button class="rowlink" data-act="open-recipe" data-id="${id}">${esc(get("recipes", id).name)}<small>${c} ${c === 1 ? "item" : "itens"} nessa etapa</small></button></li>`).join("")}</ul>` : ""}` : ""}
+    <h2 class="grp-t">Do grupo</h2>
     <div class="tiles">
       ${tile("shop", "compras", "Compras", cnt(buy, isDone), `/${buy.length}`, "itens comprados", "", noOwner(buyNo, buy.length))}
       ${tile("take", "levar", "Levar", cnt(take, isDone), `/${take.length}`, "itens separados", "", noOwner(takeNo, take.length))}
-      ${tile("mine", "minha", "Minha lista", cnt(mine, isDone), `/${mine.length}`, me ? `itens de ${esc(me)}` : "sem pessoa definida")}
-      ${tile("pend", "pend", "Pendências", open, "", "em aberto", "", (n => n ? `<span class="tile-a">${n === 1 ? "1 marca você" : n + " marcam você"}</span>` : "")(S.pendencias.filter(tagsMe).length))}
-      ${tile("recipes", "plano", "Receitas conferidas", cnt(act, isRev), `/${act.length}`, "confira antes de alguém comprar", "wide")}
+      ${tile("pend", "pend", "Dúvidas", open, "", "em aberto", "", (n => n ? `<span class="tile-a">${n === 1 ? "1 espera você" : n + " esperam você"}</span>` : "")(myTag))}
+      ${tile("recipes", "plano", "Receitas", cnt(act, isRev), `/${act.length}`, "receitas conferidas")}
     </div>
     <p class="helplink"><button class="ghost" data-go="help">Como funciona o site</button>${isApp() ? "" : installEvt ? `<button class="ghost" data-act="install">Instalar como app</button>` : `<button class="ghost" data-act="how-install">Instalar como app</button>`}</p>
 `;
@@ -1376,12 +1542,14 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
 
   function filterShop() {
     const k = norm(ui.q);
+    let total = 0;
     view.querySelectorAll("section.grp").forEach(sec => {
       const ul = sec.querySelector("ul"); let hit = 0;
       ul.querySelectorAll(":scope > li[data-name]").forEach(li => { li.hidden = !!k && !li.dataset.name.includes(k); if (!li.hidden) hit++; });
       ul.hidden = k ? false : ul.dataset.closed === "1";
-      sec.hidden = !!k && !hit;
+      sec.hidden = !!k && !hit; total += hit;
     });
+    const nh = view.querySelector(".nohit"); if (nh) nh.hidden = !(k && !total);
   }
 
   /* ---------- texto -> ingredientes, e exportação ---------- */
@@ -1410,16 +1578,16 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     const X = window.XLSX, tot = shopping(), sn = b => (b ? "sim" : "não");
     const payWho = en => noBuys ? en.r.bought_by || "" : buysOf(en.k, en.r.id).map(b => `${b.who || "sem nome"}${en.k === "i" && b.qty != null ? " " + String(b.qty).replace(".", ",") : ""}`).join("; ");
     const itemRow = en => en.k === "r" ? [en.r.name + " (receita pronta)", "", "", "", "", "", en.r.owner || "", sn(en.r.brought_done), "", 0, ""] : en.k === "i"
-      ? [en.r.name, (tot.get(en.r.id) || {}).qty || 0, en.r.unit, secOf(en.r), isHome(en.r) ? "" : realWhen(en.r), en.r.store || "", en.r.owner || "", sn(isDone(en)), payWho(en), paidSum([en]), en.r.note || "", sn(isBF(en.r))]
-      : [en.r.item, "", "", keyOf(en, "sector"), "", en.r.store || "", en.r.owner || "", sn(isDone(en)), payWho(en), paidSum([en]), ""];
+      ? [en.r.name, buyState("i", en.r, (tot.get(en.r.id) || {}).qty || 0).T, en.r.unit, secOf(en.r), isHome(en.r) ? "" : realWhen(en.r), en.r.store || "", ownOf(en) || "", sn(isDone(en)), payWho(en), paidSum([en]), en.r.note || "", sn(isBF(en.r))]
+      : [en.k === "l" ? `${en.r.name} (para ${en.r.rec.name})` : en.k === "p" ? `${en.r.name} (parte trazida de casa)` : en.r.item, en.k === "l" || en.k === "p" ? en.r.qty : "", en.k === "l" || en.k === "p" ? en.r.unit : "", keyOf(en, "sector"), "", en.r.store || "", en.r.owner || "", sn(isDone(en)), payWho(en), paidSum([en]), ""];
     const head = ["Item", "Quantidade", "Unidade", "Seção", "Momento", "Loja", "Responsável", "Feito", "Quem pagou", "Valor pago", "Observação", "Black Friday"];
     const days = [...S.days].sort((a, b) => a.date.localeCompare(b.date));
     const sheets = {
       "Compras": [head, ...buyEntries(tot).map(itemRow)],
       "Levar": [head, ...takeEntries(tot).map(itemRow)],
       "Cardápio": [["Dia", "Pratos", "Pessoas", "Precisa de opção vegetariana", "Café da manhã", "Observações"], ...days.map(d => [dayLabel(d), byCat(S.menu.filter(m => m.day_id === d.id).map(m => get("recipes", m.recipe_id)).filter(Boolean)).map(([b, l]) => `${b}: ${l.map(r => r.name).join(", ")}`).join("; "), d.people, sn(d.veg_guest), sn(d.breakfast), d.notes || ""])],
-      "Receitas": [["Receita", "Tipo", "No cardápio", "Receita conferida", "Ingrediente", "Quantidade", "Unidade", "Observação", "Conferido por", "Alternativa vegetariana", "De onde vem"], ...S.recipes.slice().sort(byPos).flatMap(r => S.recipe_items.filter(i => i.recipe_id === r.id).sort(byPos).map(i => { const g = get("ingredients", i.ingredient_id) || {}; return [r.name, r.block, recipeStatus(r).text, sn(isRev(r)), g.name || "", i.qty || 0, g.unit || "", i.note || "", checkers(i).join(", "), sn(i.veg === "sim"), isAtHouse(g) ? "Já tem na casa" : isHome(g) ? "Responsável leva" : "Comprar"]; }))],
-      "Pendências": [["Tipo", "Assunto", "Detalhe", "Resolvida", "Receita", "Conversa"], ...S.pendencias.map(p => [p.kind, p.subject, p.detail, sn(p.done), (get("recipes", p.recipe_id) || {}).name || "", [p.answer, ...S.comments.filter(c => c.pend_id === p.id).map(c => `${c.author}: ${c.body}`)].filter(Boolean).join(" | ")])],
+      "Receitas": [["Receita", "Tipo", "No cardápio", "Receita conferida", "Ingrediente", "Quantidade", "Unidade", "Observação", "Conferido por", "Alternativa vegetariana", "De onde vem"], ...S.recipes.slice().sort(byPos).flatMap(r => S.recipe_items.filter(i => i.recipe_id === r.id).sort(byPos).map(i => { const g = get("ingredients", i.ingredient_id) || {}; return [r.name, r.block, recipeStatus(r).text, sn(isRev(r)), g.name || "", i.qty || 0, g.unit || "", i.note || "", checkers(i).join(", "), sn(i.veg === "sim"), i.src === "house" ? "Já tem na casa" : i.src === "take" ? (i.src_by || "Alguém") + " traz" : isAtHouse(g) ? "Já tem na casa" : isHome(g) ? "Responsável leva" : "Comprar"]; }))],
+      "Dúvidas": [["Tipo", "Assunto", "Detalhe", "Resolvida", "Receita", "Conversa"], ...S.pendencias.map(p => [p.kind, p.subject, p.detail, sn(p.done), (get("recipes", p.recipe_id) || {}).name || "", [p.answer, ...S.comments.filter(c => c.pend_id === p.id).map(c => `${c.author}: ${c.body}`)].filter(Boolean).join(" | ")])],
     };
     const wb = X.utils.book_new();
     for (const [name, rows] of Object.entries(sheets)) X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(rows), name);
@@ -1445,6 +1613,14 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     return ing;
   }
 
+  // comprar (e quando), alguém traz de casa, ou a casa de lá já tem
+  function planApply(g, v) {
+    const patch = { from_home: v === "take" }; if (hasHouse()) patch.at_house = v === "house";
+    if (v.startsWith("w:")) patch.when_buy = v.slice(2); else if (g.when_buy === HOME) patch.when_buy = "A definir";
+    const was = isAtHouse(g) ? "house" : isHome(g) ? "take" : "buy", now = v.startsWith("w:") ? "buy" : v;
+    if (was !== now) toast(now === "buy" ? "Voltou para a lista de compras." : now === "take" ? (g.owner ? "Foi para a lista de levar." : "Foi para a lista de levar. Falta definir quem leva.") : "A casa já tem: saiu das listas. Fica no fim de Compras, se precisar voltar.");
+    update("ingredients", g.id, patch, true);
+  }
   view.addEventListener("change", e => {
     const el = e.target, act = el.dataset.act;
     if (el.id === "bk-file") {
@@ -1456,12 +1632,8 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       }).catch(() => { ui.bk = null; render(true); toast("Esse arquivo não é uma cópia de segurança deste site."); });
     }
     if (act === "plan") {
-      const g = get("ingredients", el.dataset.id), v = el.value; if (!g) return;
-      const patch = { from_home: v === "take" }; if (hasHouse()) patch.at_house = v === "house";
-      if (v.startsWith("w:")) patch.when_buy = v.slice(2); else if (g.when_buy === HOME) patch.when_buy = "A definir";
-      const was = isAtHouse(g) ? "house" : isHome(g) ? "take" : "buy", now = v.startsWith("w:") ? "buy" : v;
-      if (was !== now) toast(now === "buy" ? "Foi para a lista de compras." : now === "take" ? (g.owner ? "Foi para a lista de levar." : "Foi para a lista de levar. Falta definir quem leva.") : "Já tem na casa: saiu das listas.");
-      return update("ingredients", g.id, patch, true);
+      const g = get("ingredients", el.dataset.id); if (!g) return;
+      return planApply(g, el.value);
     }
     if (el.name === "sector" && el.closest(".secpick")) { el.dataset.touched = "1"; el.closest(".secpick").classList.toggle("ask", !el.value); }
     if (!act) return;
@@ -1493,17 +1665,32 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       if (t === "ingredients" && f === "bf" && !v && (get(t, id) || {}).when_buy === BF) patch.when_buy = "Antes da viagem";
       if (ui.tab !== "fun" && ((t === "extras" && f === "buy") || (t === "ingredients" && f === "from_home"))) toast((t === "extras") === !!v ? "Foi para a lista de compras." : "Foi para a lista de levar.");
       update(t, id, patch, force);
+    } else if (act === "veg-sw") {
+      update("recipe_items", el.dataset.id, { veg: el.checked ? "sim" : "" }, true);
     } else if (act === "owner") {
-      const { t, id, name } = el.dataset, row = get(t, id); if (!row) return;
+      const { t, id, name } = el.dataset, row = get(t, id), fld = el.dataset.fld || "owner"; if (!row) return;
+      const lineBuy = t === "recipe_items" && fld === "src_by" && !row.src;
+      if (lineBuy) spreadOwner(get("ingredients", row.ingredient_id));   // esta receita ganha nome próprio; as outras ficam com quem já estava
+      const base = row[fld];   // no ingrediente (Compras), o nome vale só para o que ainda não tem dono nas receitas
       let v;
       if (name === "Todos") v = el.checked ? "Todos" : "";
       else {
-        const cur = owners(row.owner).filter(n => n !== "Todos" && n !== name);
+        const cur = owners(base).filter(n => n !== "Todos" && n !== name);
         if (el.checked) cur.push(name);
         const order = peopleNames();
         v = cur.sort((a, b) => ((order.indexOf(a) + 999) % 999) - ((order.indexOf(b) + 999) % 999)).join(", ");
       }
-      update(t, id, { owner: v }, true);
+      if (lineBuy) { row.src_by = v; persistPatch(t, id, { src_by: v }); if (!ui.open.has("solo-" + id)) normOwner(get("ingredients", row.ingredient_id)); return render(true); }
+      if (t === "recipe_items" && fld === "src_by" && row.src === "take" && !v) { const g2 = get("ingredients", row.ingredient_id), u1 = g2 && snapIng(g2); ui.open.delete("own-" + id); update(t, id, { src: "", src_by: "", src_done: false }, true); return toast("Sem ninguém para trazer, essa parte voltou para as compras.", null, u1 ? undoFor(u1) : null); }
+      update(t, id, { [fld]: v }, true);
+    } else if (act === "line-all") {
+      const it = get("recipe_items", el.dataset.id), g = it && get("ingredients", it.ingredient_id); if (!g) return;
+      if (!el.checked) { ui.open.add("solo-" + it.id); return render(true); }   // só desmarca: nada muda nos dados até trocar a pessoa ou o modo
+      const u0 = snapIng(g); ui.open.delete("solo-" + it.id); unwhole(g); if (!it.src) spreadOwner(g);
+      const src = it.src || "", by = src === "house" ? "" : it.src_by || "";
+      S.recipe_items.filter(x => x.ingredient_id === g.id && x.id !== it.id && ((x.src || "") !== src || (x.src_by || "") !== by)).forEach(x => { const q = { src, src_by: by, src_done: (x.src || "") === src ? !!x.src_done : false }; Object.assign(x, q); persistPatch("recipe_items", x.id, q); });
+      if (!src) normOwner(g);
+      render(true); toast(`Agora vale para todas as receitas com ${g.name}.`, null, undoFor(u0));
     } else if (act === "weekly-sw") {
       const r = get("recipes", el.dataset.id); if (!r) return;
       if (!el.checked) S.menu.filter(m => m.recipe_id === r.id).forEach(m => { removeLocal("menu", m.id); persistDelete("menu", m.id); });
@@ -1614,31 +1801,98 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     else if (act === "scroll-right" || act === "scroll-left") { const sc = el.parentNode.firstElementChild; sc.scrollBy({ left: sc.clientWidth * 0.8 * (act === "scroll-left" ? -1 : 1), behavior: "smooth" }); }
     else if (act === "rec-open") { ui.rec = el.dataset.id; ui.back = null; render(true); window.scrollTo(0, 0); }
     else if (act === "rec-close") { ui.rec = null; render(true); }
-    else if (act === "pend-link") { const r = get("recipes", el.dataset.r); if (r) { ui.open.delete("lk-" + el.dataset.id); toast(`A pendência foi para a receita ${r.name}.`); update("pendencias", el.dataset.id, { recipe_id: r.id }, true); } }
+    else if (act === "pend-link") { const r = get("recipes", el.dataset.r); if (r) { ui.open.delete("lk-" + el.dataset.id); toast(`A dúvida foi para a receita ${r.name}.`); update("pendencias", el.dataset.id, { recipe_id: r.id }, true); } }
     else if (act === "del") remove(el.dataset.t, el.dataset.id);
     else if (act === "bulk-owner") {
       const b = bulk.get(el.dataset.key), who2 = el.closest(".bulk").querySelector("select").value; if (!b) return;
       let n = 0;
-      b.list.forEach(en => { if (el.dataset.mode === "all" || !en.r.owner) { en.r.owner = who2; persistPatch(tableOf(en), en.r.id, { owner: who2 }); n++; } });
+      b.list.forEach(en => { if (el.dataset.mode === "all" || !ownOf(en)) { if (en.k === "i" && SRC()) S.recipe_items.filter(x => x.ingredient_id === en.r.id && !x.src && x.src_by).forEach(x => { x.src_by = ""; persistPatch("recipe_items", x.id, { src_by: "" }); }); en.r.owner = who2; persistPatch(tableOf(en), en.r.id, { [en.k === "l" ? "src_by" : en.k === "p" ? "who" : "owner"]: who2 }); if (en.k === "l") { const it = get("recipe_items", en.r.id); if (it) it.src_by = who2; } if (en.k === "p") { const b2 = get("buys", en.r.id); if (b2) b2.who = who2; } n++; } });
       ui.open.delete("bulk-" + el.dataset.key); render(true); toast(`${who2} agora é responsável por ${n} ${n === 1 ? "item" : "itens"}.`);
     }
     else if (act === "copy-list") {
       const b = bulk.get(el.dataset.key); if (!b) return;
       const tot = shopping(), rid = el.dataset.key.startsWith("r-") ? el.dataset.key.slice(2) : null;
-      const todo2 = rid ? b.list : b.list.filter(en => !isDone(en));
-      const qtyOf = en => rid ? S.recipe_items.filter(i => i.recipe_id === rid && i.ingredient_id === en.r.id).reduce((a, i) => a + (Number(i.qty) || 0), 0) : (tot.get(en.r.id) || {}).qty;
-      const line = en => en.k === "i" ? `- ${en.r.name}: ${fmtQty(qtyOf(en), en.r.unit)}${en.r.buy_hint ? ` (${en.r.buy_hint})` : ""}` : en.k === "r" ? `- ${en.r.name} (pronto)` : `- ${en.r.item}`;
+      const whole = !!rid || el.dataset.key === "shown", todo2 = whole ? b.list : b.list.filter(en => !isDone(en));
+      const fw = el.dataset.key === "shown" && ui.tab === "shop" && ui.fWho && ui.fWho !== "-" ? ui.fWho : "";
+      const qtyOf = en => fw && shareOf(en.r, fw) > 0 ? shareOf(en.r, fw) : rid ? S.recipe_items.filter(i => i.recipe_id === rid && i.ingredient_id === en.r.id).reduce((a, i) => a + (Number(i.qty) || 0), 0) : buyState("i", en.r, (tot.get(en.r.id) || {}).qty).T;
+      const line = en => en.k === "i" ? `- ${en.r.name}: ${fmtQty(qtyOf(en), en.r.unit)}${en.r.buy_hint ? ` (${en.r.buy_hint})` : ""}` : en.k === "r" ? `- ${en.r.name} (pronto)` : en.k === "l" ? `- ${en.r.name}: ${fmtQty(en.r.qty, en.r.unit)} (para ${en.r.rec.name})` : en.k === "p" ? `- ${en.r.name}: ${fmtQty(en.r.qty, en.r.unit)}` : `- ${en.r.item}`;
       const text = `${b.name}\n${todo2.map(line).join("\n")}`;
-      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(`Lista copiada: ${todo2.length} ${todo2.length === 1 ? "item" : "itens"}${rid ? "" : " que faltam"}.`), () => toast("Não foi possível copiar neste navegador."));
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(`Lista copiada: ${todo2.length} ${todo2.length === 1 ? "item" : "itens"}${whole ? "" : " que faltam"}.`), () => toast("Não foi possível copiar neste navegador."));
     }
     else if (act === "backup") downloadBackup();
     else if (act === "log-more") loadLog(true);
+    else if (act === "line-src") {
+      const it = get("recipe_items", el.dataset.id), g = it && get("ingredients", it.ingredient_id); if (!g) return;
+      const v = el.dataset.v || "", whole = isAtHouse(g) ? "house" : isHome(g) ? "take" : "", gOwner = g.owner || "", u0 = snapIng(g);
+      // o ingrediente inteiro estava como "alguém traz" ou "a casa tem": passa a valer receita por receita
+      // tocar no que já está escolhido não muda nada (não converte nem desmarca o "separado"); só "Quem traz?" pede a troca de pessoa
+      if (v === (it.src || whole) && !el.dataset.pick) return;
+      if (it.src && v === it.src) { ui.open.add("own-" + it.id); return render(true); }
+      // "alguém traz" só vale com a pessoa escolhida e "a casa já tem" só depois de confirmar: antes disso nada muda
+      const by = v !== "take" ? "" : el.dataset.by || (it.src === "take" ? it.src_by || "" : whole === "take" ? gOwner : "");
+      if (!el.dataset.ok && !el.dataset.pick && ((v === "take" && !by) || v === "house")) { ui.lpend = { id: it.id, v }; return render(true); }
+      ui.lpend = null;
+      const was = whole === "take" && iDone(g);   // já estava separado: as receitas herdam a marca
+      if (whole) {
+        S.recipe_items.filter(x => x.ingredient_id === g.id && x.id !== it.id && !x.src).forEach(x => { const q = { src: whole, src_by: whole === "take" ? g.owner || "" : "", src_done: was }; Object.assign(x, q); persistPatch("recipe_items", x.id, q); });
+        const gp = { from_home: false }; if (hasHouse()) gp.at_house = false; if (g.when_buy === HOME) gp.when_buy = "A definir";
+        // quem trazia e o "separado" passaram para as receitas: o ingrediente volta às compras sem comprador e sem marca de comprado
+        if (whole === "take") { gp.owner = ""; gp.bought = false; buysOf("i", g.id).forEach(b => { removeLocal("buys", b.id); persistDelete("buys", b.id); }); }
+        Object.assign(g, gp); persistPatch("ingredients", g.id, gp);
+      }
+      if ((v === "take" && !by) || el.dataset.pick) ui.open.add("own-" + it.id); else ui.open.delete("own-" + it.id);
+      update("recipe_items", it.id, { src: v, src_by: by, src_done: v === whole && was }, true);
+      toast(v === "take" ? `${by === "Todos" ? "Todos trazem" : by + " traz"} a parte desta receita.` : v === "house" ? "A casa tem a parte desta receita: saiu das compras." : "A parte desta receita voltou para as compras.", null, undoFor(u0));
+    }
+    else if (act === "lpend-cancel") { ui.lpend = null; render(true); }
+    else if (act === "mv-cancel") { ui.mv = null; render(true); }
+    else if (act === "mv-apply") {
+      const g = get("ingredients", el.dataset.id), box = el.closest(".mvbox"), to = ui.mv && ui.mv.v; if (!g || !box || !to) return;
+      const sel = box.querySelector("select"), who2 = to === "take" && sel ? sel.value : "";
+      if (to === "take" && !who2) return toast("Escolha quem traz.");
+      const u0 = snapIng(g);
+      if (el.dataset.v === "qty") {
+        const q = round3(num((box.querySelector(".mvq") || {}).value || "")), st = iState(g);
+        if (!(q > 0)) return toast("Escreva a quantidade.");
+        if (q > st.rest + EPS) return toast(`Só faltam ${fmtQty(st.rest, g.unit)}. Para tirar tudo das compras, use Tudo.`);
+        ui.mv = null;
+        const b = { id: uid(), ingredient_id: g.id, extra_id: null, who: who2, qty: q, paid: 0, pos: nextPos("buys"), kind: to, done: false }; S.buys.push(b); persist("buys", b);
+        if (buysOf("i", g.id).length) syncFlag("i", "ingredients", "bought", g); render(true);
+        const left = fmtQty(Math.max(st.rest - q, 0), g.unit);
+        return toast(to === "take" ? `${who2} traz ${fmtQty(q, g.unit)}. Falta comprar ${left}.` : `A casa tem ${fmtQty(q, g.unit)}. Falta comprar ${left}.`, null, undoFor(u0));
+      }
+      ui.mv = null;
+      if (to === "take") { g.owner = who2; persistPatch("ingredients", g.id, { owner: who2 }); }
+      planApply(g, to);
+      toast(to === "take" ? `${who2} traz tudo: foi para Levar.` : "A casa já tem tudo: saiu das compras. Fica na aba Tem na casa.", null, undoFor(u0));
+    }
+    else if (act === "ask-buy") {
+      const g = get("ingredients", el.dataset.id); if (!g) return;
+      const u0 = snapIng(g), st = iState(g), mine = askMine(g, st); ui.open.delete("ask-" + g.id);
+      if (el.dataset.v === "mine" && mine > 0) { newBuy("i", g.id, mine); syncFlag("i", "ingredients", "bought", g); render(true); toast(`Anotado: você comprou ${fmtQty(mine, g.unit)}. O resto continua na lista dos outros.`, null, undoFor(u0)); }
+      else { toggleDone("i", g.id, true, true); toast("Anotado: comprado tudo o que faltava.", null, undoFor(u0)); }
+    }
+    else if (act === "xhouse") update("extras", el.dataset.id, { at_house: false }, true);
+    else if (act === "plan-quick") {
+      const g = get("ingredients", el.dataset.id); if (!g) return;
+      const cur0 = isAtHouse(g) ? "house" : isHome(g) ? "take" : "buy", to = el.dataset.v;
+      if (to !== "buy" && cur0 !== to) { ui.mv = ui.mv && ui.mv.id === g.id && ui.mv.v === to ? null : { id: g.id, v: to }; return render(true); }   // abre a pergunta; nada muda ainda
+      ui.mv = null; if (to === cur0) return;
+      const u0 = snapIng(g);
+      const w = realWhen(g); planApply(g, to === "buy" ? "w:" + (WHEN.includes(w) ? w : "A definir") : to);
+      toast(to === "buy" ? "Voltou para a lista de compras." : to === "take" ? "Foi para a lista de levar." : "A casa já tem: saiu das compras.", null, undoFor(u0));
+    }
     else if (act === "buy-add") {
       const k = el.dataset.k, id = el.dataset.id, t = k === "i" ? "ingredients" : "extras", r = get(t, id); if (!r) return;
       const st = buyState(k, r, k === "i" ? (shopping().get(id) || {}).qty : 0);
       // item com total e ainda aberto: a linha nasce com 0 e o cursor na quantidade, para a pessoa escrever quanto pegou
       const part = k === "i" && st.T > 0 && !st.done, nb = newBuy(k, id, part ? 0 : null); syncFlag(k, t, k === "i" ? "bought" : "done", r); render(true);
       if (part) { const q = [...view.querySelectorAll('input[data-act="buy-set"][data-f="qty"]')].find(x => x.dataset.id === nb.id); if (q) { q.focus(); q.select(); } }
+    }
+    else if (act === "part-del") {
+      const b = get("buys", el.dataset.id), g = b && get("ingredients", b.ingredient_id); if (!g) return;
+      const u0 = snapIng(g); removeLocal("buys", b.id); persistDelete("buys", b.id); if (buysOf("i", g.id).length) syncFlag("i", "ingredients", "bought", g); render(true);
+      toast(`${fmtQty(Number(b.qty) || 0, g.unit)} de ${g.name} voltou para as compras.`, null, undoFor(u0));
     }
     else if (act === "buy-del") {
       const b = get("buys", el.dataset.id); if (!b) return;
@@ -1649,6 +1903,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     else if (act === "bk-cancel") { ui.bk = null; render(true); }
     else if (act === "bk-restore") { el.disabled = true; el.textContent = "Restaurando…"; restoreBackup(); }
     else if (act === "xlsx") exportXlsx();
+    else if (act === "undo-fn") { $("#toast").classList.remove("on"); const fn = toast.undo; toast.undo = null; if (fn) fn(); }
     else if (act === "restore") { $("#toast").classList.remove("on"); restore(el.dataset.id); }
     else if (act === "pend-out") update("pendencias", el.dataset.id, { recipe_id: null }, true);
     else if (act === "toggle-bf") { const d = get("days", el.dataset.d); if (d) update("days", d.id, { breakfast: !d.breakfast }, true); }
@@ -1657,10 +1912,11 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       if (m) remove("menu", m.id); else add("menu", { id: uid(), day_id: el.dataset.d, recipe_id: el.dataset.r, pos: nextPos("menu") });
     }
     else if (act === "weekly") { const r = get("recipes", el.dataset.id), on = el.dataset.v === "1"; if (r) { toast(on ? `${r.name} entrou na semana toda.` : `${r.name} virou ideia e saiu das compras.`); update("recipes", r.id, { weekly: on }, true); } }
-    else if (act === "unhouse") update("ingredients", el.dataset.id, { at_house: false, from_home: false }, true);
+    else if (act === "unhouse") { const g = get("ingredients", el.dataset.id); if (!g) return; const u0 = snapIng(g); update("ingredients", g.id, { at_house: false, from_home: false }, true); toast("Voltou para a lista de compras.", null, undoFor(u0)); }
     else if (act === "check") {
       const it = get("recipe_items", el.dataset.id); if (!it) return;
       const me = who || "eu", by = checkers(it), has = by.some(n => norm(n) === norm(me));
+      if (el.dataset.close) ui.open.delete(it.id);
       const ph = n => norm(n) === "caderno", onlyPh = by.length > 0 && by.every(ph);
       // só o marcador da importação: o toque desmarca; com o meu nome: sai o meu nome e o marcador; senão entra o meu nome
       update("recipe_items", it.id, { checked_by: (onlyPh ? [] : has ? by.filter(n => norm(n) !== norm(me) && !ph(n)) : by.concat(me)).join(", ") }, true);
@@ -1678,20 +1934,29 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     else if (act === "clear-rec") { ui.rBlock = ui.rIn = ui.rRev = ""; render(true); }
     else if (act === "clear-take") { ui.tWho = ui.tStatus = ""; render(true); }
     else if (act === "fsheet") { ui.fsheet = !!el.dataset.v; render(true); const x = document.getElementById("sheet-x"); if (x) x.focus(); else { const b = view.querySelector(".fbtn"); if (b) b.focus(); } }
+    else if (act === "intro-ok") { try { localStorage.setItem("an-intro", "1"); } catch { /* vale só nesta visita */ } ui.introOk = true; render(true); }
+    else if (act === "my-go") {
+      const me = meName(), t = el.dataset.t, all = !!el.dataset.all, st = el.dataset.s || "";
+      if (t === "shop") { ui.fRev = ui.fSector = ui.fStore = ui.fWhen = ui.fType = ui.fNoQty = ""; ui.q = ""; ui.fWho = all ? "-" : me; ui.fStatus = all ? "todo" : st || "done"; }
+      else { ui.q = ""; ui.tWho = all ? "-" : me; ui.tStatus = all ? "todo" : st || "done"; }
+      go(t);
+    }
+    else if (act === "go-mentions" || act === "pend-go") { ui.pTab = el.dataset.tab || "me"; go("pend"); if (el.dataset.key) { ui.open.add(el.dataset.key); render(true); } }
+    else if (act === "pend-done") update("pendencias", el.dataset.id, { done: el.dataset.v === "1" }, true);
     else if (act === "notes") {
       ui.notes = !!el.dataset.v;
       if (ui.notes) { ui.noteSince = seenAt(); markSeen(); ui.find = false; ui.sheet = null; ui.fsheet = false; ui.open.delete("acct"); }
       render(true); const x = document.getElementById("sheet-x"); if (x && ui.notes) x.focus();
     }
-    else if (act === "note-go") { ui.pStatus = ""; ui.pRec = ""; ui.pMe = false; go("pend"); flashPend(el.dataset.id); }
+    else if (act === "note-go") { const p = get("pendencias", el.dataset.id); ui.pTab = p && p.done ? "done" : "all"; ui.pRec = ""; go("pend"); ui.open.add("p-" + el.dataset.id); render(true); flashPend(el.dataset.id); }
     else if (act === "find") { ui.find = !!el.dataset.v; if (ui.find) { ui.notes = false; ui.fq = ""; ui.sheet = null; ui.fsheet = false; ui.open.delete("acct"); } render(true); const q = document.getElementById("find-q"); if (q) q.focus(); }
     else if (act === "find-go") {
       const k = el.dataset.k, v = el.dataset.v || "";
       const clearShop = () => { ui.fWho = ui.fStatus = ui.fRev = ui.fSector = ui.fStore = ui.fWhen = ui.fType = ui.fNoQty = ""; ui.q = ""; };
       if (k === "sector") { clearShop(); ui.fSector = v; go("shop"); }
       else if (k === "block") { ui.rq = ui.rIn = ui.rRev = ""; ui.rBlock = v; ui.open.delete("rb-" + v); go("recipes"); }
-      else if (k === "item") { clearShop(); ui.tWho = ui.tStatus = ""; go(el.dataset.tab); flashRow(v); }
-      else if (k === "pend") { ui.pStatus = ""; ui.pRec = ""; ui.pMe = false; go("pend"); const q = document.getElementById("pend-q"); if (q) { q.value = v; q.dispatchEvent(new Event("input", { bubbles: true })); } }
+      else if (k === "item") { clearShop(); ui.tWho = ui.tStatus = ""; if (el.dataset.id) ui.open.add(el.dataset.id); go(el.dataset.tab); flashRow(v); }
+      
     }
     else if (act === "clear-filters") { ui.fWho = ui.fStatus = ui.fRev = ui.fSector = ui.fStore = ui.fWhen = ui.fType = ui.fNoQty = ""; render(true); }
     else if (act === "logout") { queue = queue.filter(j => j.table !== "private"); saveQueue(); client.auth.signOut().then(() => location.reload()); }
@@ -1716,14 +1981,19 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       } else ing = ensureIngredient(v("name"), unit, f.querySelector('[name="sector"]') ? v("sector") : "");
       const row = { id: uid(), recipe_id: f.dataset.id, ingredient_id: ing.id, qty, suggested: false, veg: "", note: "", pos: nextPos("recipe_items") };
       if (hasCol("recipe_items", "kind") && f.querySelector('[name="kind"]')) row.kind = v("kind");
+      const sv = f.querySelector('[name="src"]') ? v("src") : "";
+      if (sv) { row.src = sv === "house" ? "house" : "take"; row.src_by = sv.startsWith("take:") ? sv.slice(5) : ""; row.src_done = false; }
       add("recipe_items", row);
+      toast(`${ing.name} adicionado${row.src === "house" ? ": a casa já tem, fica fora das compras" : row.src === "take" ? `: ${row.src_by || "alguém"} traz, fica fora das compras` : ""}.`);
+      requestAnimationFrame(() => { const n = view.querySelector(`form.additem[data-id="${f.dataset.id}"] [name="name"]`); if (n) n.focus(); });
     } else if (kind === "new-recipe") {
       const r = { id: uid(), name: v("name"), block: v("block"), reviewed: false, reviewed_by: "", serves: "", weekly: false, notes: "", prep: "", pos: nextPos("recipes") };
-      ui.open.delete("newrec"); ui.rec = r.id; add("recipes", r); window.scrollTo(0, 0);
-      toast("Receita criada como ideia. Coloque num dia do cardápio para contar nas compras.");
+      const here = ui.tab === "recipes";
+      ui.open.delete("newrec"); ui.open.delete("newrec-" + r.block); if (here) ui.rec = r.id; add("recipes", r); if (here) window.scrollTo(0, 0);
+      toast(!here ? `${r.name} criada, ainda desligada. Ligue a chave para ela entrar no cardápio.` : "Receita criada. Ponha os ingredientes e marque um dia do cardápio para ela contar nas compras.");
       const n = document.getElementById("r-" + r.id); if (n) n.scrollIntoView({ block: "center" });
     } else if (kind === "add-pend") {
-      if (f.dataset.item) { ui.open.delete("q-" + f.dataset.item); toast("Dúvida aberta. Ela aparece no fim da receita e em Pendências."); }
+      if (f.dataset.item) { ui.open.delete("q-" + f.dataset.item); toast("Dúvida aberta. Ela aparece no fim da receita e em Dúvidas."); }
       const row = { id: uid(), kind: "Dúvida", subject: (f.dataset.about ? f.dataset.about + ": " : "") + v("subject"), detail: f.querySelector('[name="detail"]') ? v("detail") : "", answer: "", done: false, pos: nextPos("pendencias") };
       if (f.dataset.recipe) row.recipe_id = f.dataset.recipe;
       if (hasCol("pendencias", "created_at")) { row.author = myName(); row.created_at = new Date().toISOString(); }
@@ -1731,7 +2001,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     } else if (kind === "add-private") {
       add("private", { id: uid(), item: v("item"), done: false, pos: nextPos("private") });
     } else if (kind === "add-extra") {
-      add("extras", { id: uid(), grp: "Levar", item: v("item"), owner: "", done: false, buy: f.dataset.buy === "1", activity_id: f.dataset.activity || null, pos: nextPos("extras") });
+      add("extras", { id: uid(), grp: "Levar", item: v("item"), owner: "", done: false, buy: f.dataset.buy === "1", activity_id: f.dataset.activity || (f.querySelector('[name="activity"]') ? v("activity") : "") || null, pos: nextPos("extras") });
     } else if (kind === "new-activity") {
       const a = { id: uid(), name: v("name"), notes: "", pos: nextPos("activities") };
       ui.open.add(a.id); add("activities", a);
@@ -1741,12 +2011,11 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       ui.open.delete("ec-" + f.dataset.id); update("comments", f.dataset.id, { body: v("body") }, true);
     } else if (kind === "add-comment") {
       ui.open.delete("cm-" + f.dataset.pend);
-      add("comments", { id: uid(), pend_id: f.dataset.pend, author: who, body: v("body"), created_at: new Date().toISOString() });
-    } else if (kind === "paste-recipe") {
+      add("comments", { id: uid(), pend_id: f.dataset.pend, author: who || myName(), body: v("body"), created_at: new Date().toISOString() });
+    } else if (kind === "paste-items") {
       const lines = v("text").split("\n").map(parseLine).filter(Boolean);
       if (!lines.length) { delete f.dataset.sent; return toast("Não encontrei ingredientes no texto."); }
-      const r = { id: uid(), name: v("name"), block: v("block"), reviewed: false, reviewed_by: "", serves: "", weekly: false, notes: "", prep: "", pos: nextPos("recipes") };
-      S.recipes.push(r); persist("recipes", r);
+      const r = get("recipes", f.dataset.id); if (!r) return;
       let novos = 0, pos = nextPos("recipe_items");
       for (const l of lines) {
         let ing = findIng(l.name), qty = l.qty;
@@ -1757,8 +2026,8 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
         const it = { id: uid(), recipe_id: r.id, ingredient_id: ing.id, qty, suggested: false, veg: "", note: "", pos: pos++ };
         S.recipe_items.push(it); persist("recipe_items", it);
       }
-      ui.open.delete("newrec"); ui.rec = r.id; render(true); window.scrollTo(0, 0);
-      toast(`Receita criada com ${lines.length} ingredientes${novos ? `, ${novos} novos` : ""}. Confira as quantidades.`);
+      ui.open.delete("add-paste-" + r.id); render(true);
+      toast(`${lines.length} ${lines.length === 1 ? "ingrediente adicionado" : "ingredientes adicionados"}${novos ? `, ${novos} ${novos === 1 ? "novo" : "novos"} na lista de compras` : ""}. Confira as quantidades.`);
     } else if (kind === "add-person") {
       const name = v("name");
       if (S.people.some(p => norm(p.name) === norm(name))) { delete f.dataset.sent; return toast(`${name} já está na lista.`); }
@@ -1771,6 +2040,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     if (!TABS.includes(t)) t = "start";
     if (t === "log") ui.log = null;   // relê o histórico a cada visita
     ui.find = ui.notes = false;
+    if (t !== ui.tab) ui.q = "";   // a busca de Compras não acompanha para Levar (e vice-versa)
     ui.tab = t; localStorage.setItem("an-tab", t); ui.back = null; ui.sheet = null; ui.fsheet = false; ui.rec = null; ui.open.delete("acct");
     [...ui.open].filter(k => /^(q-|ep-|ec-|lk-|bulk-|add-|new)/.test(k)).forEach(k => ui.open.delete(k));
     [...ui.open].filter(k => /^(cm-|x-|ed-|ai-)/.test(k)).forEach(k => ui.open.delete(k));
