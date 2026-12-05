@@ -492,12 +492,17 @@
   const PARTS = () => !noBuys && hasCol("buys", "kind");
   const buysOf = (k, id) => S.buys.filter(b => (k === "i" ? b.ingredient_id : b.extra_id) === id && !b.kind).sort(byPos);
   const partsOf = id => S.buys.filter(b => b.ingredient_id === id && b.kind).sort(byPos);
-  const partTxt = (b, unit) => `${b.kind === "take" ? (b.who || "alguém") + " traz" : "a casa tem"} ${fmtQty(Number(b.qty) || 0, unit)}`;
-  const partEntries = (kind, tot) => !PARTS() ? [] : S.buys.filter(b => b.kind === kind && b.ingredient_id).map(b => { const g = get("ingredients", b.ingredient_id);
-    return g && tot.has(g.id) && !isHome(g) && !isAtHouse(g) ? { k: "p", r: { id: b.id, name: g.name, owner: b.who || "", unit: g.unit, qty: Number(b.qty) || 0, ing: g, done: !!b.done } } : null; }).filter(Boolean);
+  // kind 'take_all' / 'house_all': a quantidade escrita já resolve o item, mesmo sem bater com o total das receitas ("levo 4" de manteiga)
+  const pBase = b => String(b.kind || "").replace(/_all$/, ""), pAll = b => /_all$/.test(b.kind || "");
+  const plainNum = v => String(round3(Number(v) || 0)).replace(".", ",");
+  const partTxt = (b, unit) => `${pBase(b) === "take" ? (b.who || "alguém") + " traz" : "a casa tem"} ${pAll(b) ? plainNum(b.qty) + ", e isso já resolve" : fmtQty(Number(b.qty) || 0, unit)}`;
+  // o que se compra inteiro (garrafa, pacote, lata, un…) aparece arredondado para cima; peso e volume ficam como estão
+  const whole = (v, unit) => v > 0 && !/^(g|kg|mg|ml|l|litros?|colher|xicara|copo)\b/.test(norm(unit || "")) ? Math.ceil(v - 1e-6) : v;
+  const partEntries = (kind, tot) => !PARTS() ? [] : S.buys.filter(b => pBase(b) === kind && b.ingredient_id).map(b => { const g = get("ingredients", b.ingredient_id);
+    return g && tot.has(g.id) && !isHome(g) && !isAtHouse(g) ? { k: "p", r: { id: b.id, name: g.name, owner: b.who || "", unit: pAll(b) ? "" : g.unit, qty: Number(b.qty) || 0, ing: g, done: !!b.done, all: pAll(b) } } : null; }).filter(Boolean);
   function buyState(k, r, total) {
     const rows = buysOf(k, r.id), full = k === "i" ? Number(total) || 0 : 0, parts = k === "i" && !isHome(r) && !isAtHouse(r) ? partsOf(r.id) : [];
-    const off = Math.min(parts.reduce((t, b) => t + (Number(b.qty) || 0), 0), full), T = Math.max(full - off, 0);   // T = o que sobra para comprar
+    const off = parts.some(pAll) ? full : Math.min(parts.reduce((t, b) => t + (Number(b.qty) || 0), 0), full), T = Math.max(full - off, 0);   // T = o que sobra para comprar
     const got = rows.reduce((t, b) => t + (b.qty == null ? 0 : Number(b.qty) || 0), 0), all = rows.some(b => b.qty == null);
     const done = rows.length ? all || (T > 0 && got >= T - EPS) || (off > 0 && T <= EPS) : off > 0 && T <= EPS ? true : !!(k === "i" ? r.bought : r.done);
     return { rows, T, full, off, parts, got, done, part: !done && got > 0, rest: all ? 0 : Math.max(T - got, 0), paid: rows.reduce((t, b) => t + (Number(b.paid) || 0), 0), names: [...new Set(rows.map(b => b.who).filter(Boolean))] };
@@ -527,7 +532,7 @@
     if (noBuys) { const patch = { [f]: on }; if (hasCol(t, "bought_by") && (k === "i" || r.buy)) patch.bought_by = on ? (r.bought_by || who) : ""; return update(t, id, patch, true); }
     const T = k === "i" ? (shopping().get(id) || {}).qty || 0 : 0, st = buyState(k, r, T);
     if (on && k === "i" && askMine(r, st) > 0 && !noAsk) { ui.open.add("ask-" + id); return render(true); }
-    if (on) { if (!st.done || !st.rows.length) newBuy(k, id, T > 0 && st.rest > 0 ? round3(st.rest) : null); }
+    if (on) { if (!st.done || !st.rows.length) newBuy(k, id, T > 0 && st.rest > 0 ? whole(round3(st.rest), r.unit) : null); }
     else {
       const last = st.rows[st.rows.length - 1];
       if (last && Number(last.paid)) { ui.open.add(k === "i" ? id : "x-" + id); render(true); return toast("Essa compra tem valor pago. Para desmarcar, apague a compra dentro do item."); }
@@ -608,8 +613,8 @@
     const r = en.r;
     return `<li class="xrow rrow ${r.done ? "done" : ""}" data-name="${esc(norm(r.name))}">
       ${tick("buys", r.id, "done", r.done, "Separado: " + r.name)}
-      <div class="xmain static"><span class="xname">${esc(r.name)}${ownBadge(r.owner)}<b class="lqty">${esc(fmtQty(r.qty, r.unit))}</b></span>
-        <span class="isub">só essa quantidade; o resto está em Compras · <button class="inl" data-act="part-del" data-id="${r.id}">voltar para as compras</button></span></div>
+      <div class="xmain static"><span class="xname">${esc(r.name)}${ownBadge(r.owner)}<b class="lqty">${esc(r.all ? plainNum(r.qty) : fmtQty(r.qty, r.unit))}</b></span>
+        <span class="isub">${r.all ? "já resolve o item" : "só essa quantidade, tirada das compras"} · <button class="inl" data-act="part-del" data-id="${r.id}">voltar para as compras</button></span></div>
     </li>`;
   }
   const bulk = new Map(); // chave -> { name, list }, refeito a cada desenho
@@ -954,13 +959,13 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
   // pergunta antes de tirar um ingrediente das compras: tudo, ou só o que vai em algumas receitas
   function mvBox(i) {
     if (!ui.mv || ui.mv.id !== i.id) return "";
-    const to = ui.mv.v, e = (TOT && TOT.get(i.id)) || { qty: 0, uses: [] }, buyNow = !isHome(i) && !isAtHouse(i), rest = buyNow ? buyState("i", i, e.qty).rest : 0;
+    const to = ui.mv.v, e = (TOT && TOT.get(i.id)) || { qty: 0, uses: [] }, buyNow = !isHome(i) && !isAtHouse(i), st = buyState("i", i, e.qty), rest = buyNow ? st.rest : 0, some = buyNow && PARTS() && (st.got > 0 || st.off > 0);
     return `<div class="mvbox" role="group" aria-label="${to === "take" ? "Alguém traz" : "A casa já tem"}">
             <p><b>${to === "take" ? "Quem traz de casa, e quanto?" : "A casa tem tudo ou só uma parte?"}</b></p>
             ${to === "take" ? `<select aria-label="Quem traz"><option value="">Quem traz?</option>${peopleNames().map(n => `<option ${norm(n) === norm(myName()) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>` : ""}
-            <button class="btn primary" data-act="mv-apply" data-id="${i.id}" data-v="all">Tudo: ${esc(fmtQty(e.qty, i.unit))}</button>
-            ${PARTS() && buyNow && rest > 0 ? `<p class="note">Ou só uma quantidade. O resto continua nas compras.</p>
-            <div class="mvqrow"><label class="bq"><input class="mvq" inputmode="decimal" placeholder="quanto" aria-label="Quantidade"><span>${esc(i.unit || "")}</span></label><button class="btn" data-act="mv-apply" data-id="${i.id}" data-v="qty">Só essa quantidade</button></div>` : ""}
+            <button class="btn primary" data-act="mv-apply" data-id="${i.id}" data-v="all">${some ? "Tudo o que falta" : "Tudo"}: ${esc(fmtQty(whole(some ? rest : e.qty, i.unit), i.unit))}</button>
+            ${PARTS() && buyNow && rest > 0 ? `<p class="note">Ou escreva outra quantidade. Pode ser a mais ou a menos.</p>
+            <div class="mvqrow"><label class="bq"><input class="mvq" inputmode="decimal" placeholder="quanto" aria-label="Quantidade"><span>${esc(i.unit || "")}</span></label><button class="btn" data-act="mv-apply" data-id="${i.id}" data-v="qty">Só isso, o resto continua nas compras</button><button class="btn" data-act="mv-apply" data-id="${i.id}" data-v="qtyall">Isso já resolve, não precisa comprar mais</button></div>` : ""}
             <button class="ghost" data-act="mv-cancel">Cancelar</button></div>`;
   }
   // configuração de compra de um ingrediente, igual em Compras e dentro da receita:
@@ -994,8 +999,8 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
     return `<li class="item ${done ? "done" : ""} ${st.part ? "part" : ""}" data-name="${esc(norm(i.name))}">
       ${tick("ingredients", i.id, "bought", done, (isHome(i) ? "Separado: " : "Comprado: ") + i.name)}
       <button class="imain" data-act="open" data-key="${i.id}" aria-expanded="${open}">
-        <span class="iname2">${esc(i.name)}${ownBadge(ow)}</span><span class="iqty2">${pend && !isHome(i) ? `<i class="qdot" title="Quantidade ainda não conferida"></i><span class="sr">quantidade não conferida: </span>` : ""}${(st.part || (st.off && !done)) && !part2 ? `<b class="partq">falta </b>` : ""}${!e.qty && isHome(i) ? "" : st.off && st.T <= EPS ? "nada a comprar" : esc(fmtQty(part2 ? share : st.part ? st.rest : st.off ? st.T : e.qty, i.unit))}</span>
-        ${subline([part2 ? `<b class="splitw">${norm(fw) === norm(meName()) ? "sua parte" : "parte de " + esc(fw)} · total ${esc(fmtQty(e.qty, i.unit))}</b>` : sp.size > 1 ? `<b class="splitw">${nPeople > 1 ? "compra dividida: " : ""}${esc(splitText(i, i.unit))}</b>` : "", st.part || st.off ? `<b class="noown">de ${esc(fmtQty(e.qty, i.unit))} no total</b>` : "", st.off ? esc(st.parts.map(b => partTxt(b, i.unit)).join(" · ")) : "", st.part ? esc(`${st.names.length ? st.names.join(", ") + " já " : "já "}${isHome(i) ? (st.names.length ? "separou" : "separado") : (st.names.length ? "comprou" : "comprado")} ${fmtQty(st.got, i.unit)}`) : "", stale || hintDup ? "" : esc(i.buy_hint), open || !i.note || (i.buy_hint && !stale && !hintDup) ? "" : esc(cut(i.note, 56))])}
+        <span class="iname2">${esc(i.name)}${ownBadge(ow)}</span><span class="iqty2">${pend && !isHome(i) ? `<i class="qdot" title="Quantidade ainda não conferida"></i><span class="sr">quantidade não conferida: </span>` : ""}${(st.part || (st.off && !done)) && !part2 ? `<b class="partq">falta </b>` : ""}${!e.qty && isHome(i) ? "" : st.off && st.T <= EPS ? "nada a comprar" : esc(fmtQty(whole(part2 ? share : st.part ? st.rest : st.off ? st.T : e.qty, i.unit), i.unit))}</span>
+        ${subline([part2 ? `<b class="splitw">${norm(fw) === norm(meName()) ? "sua parte" : "parte de " + esc(fw)} · total ${esc(fmtQty(e.qty, i.unit))}</b>` : sp.size > 1 ? `<b class="splitw">${nPeople > 1 ? "compra dividida: " : ""}${esc(splitText(i, i.unit))}</b>` : "", st.part || st.off ? `<b class="noown">de ${esc(fmtQty(e.qty, i.unit))} no total</b>` : !part2 && whole(e.qty, i.unit) !== e.qty ? `<b class="noown">as receitas pedem ${esc(fmtQty(e.qty, i.unit))}</b>` : "", st.off ? esc(st.parts.map(b => partTxt(b, i.unit)).join(" · ")) : "", st.part ? esc(`${st.names.length ? st.names.join(", ") + " já " : "já "}${isHome(i) ? (st.names.length ? "separou" : "separado") : (st.names.length ? "comprou" : "comprado")} ${fmtQty(st.got, i.unit)}`) : "", stale || hintDup ? "" : esc(i.buy_hint), open || !i.note || (i.buy_hint && !stale && !hintDup) ? "" : esc(cut(i.note, 56))])}
       </button>
       ${ui.open.has("ask-" + i.id) ? (mine => `<div class="askbox" role="group" aria-label="Quanto você comprou"><p><b>Você comprou tudo ou só a sua parte?</b></p>
         <button class="btn primary" data-act="ask-buy" data-id="${i.id}" data-v="mine">Só a minha parte: ${esc(fmtQty(mine, i.unit))}</button>
@@ -1004,7 +1009,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       ${open ? `<div class="ibody">
         <div class="iuse" aria-label="Usado em">${e.uses.map(u => `<button class="iuse-r" data-act="open-recipe" data-id="${u.id}"><span>${pend && pend.includes(u.name) ? `<i class="qdot" title="Quantidade ainda não conferida"></i><span class="sr">não conferida: </span>` : ""}${esc(u.name)}</span><b>${esc(fmtQty(u.qty, i.unit))}${u.times > 1 ? " × " + u.times : ""}${sp.size > 1 ? ` · ${u.by || i.owner ? esc((u.by || i.owner) + " compra") : "sem responsável"}` : ""}</b></button>`).join("")}${[...lineEntries("take"), ...lineEntries("house")].filter(x => x.r.ing.id === i.id).map(x => { const it = get("recipe_items", x.r.id);
           return `<button class="iuse-r off" data-act="open-recipe" data-id="${x.r.rec.id}"><span>${esc(x.r.rec.name)}</span><b>${esc(fmtQty(x.r.qty, i.unit))} · ${it.src === "take" ? esc((x.r.owner || "alguém") + " traz") : "a casa tem"}</b></button>`; }).join("")}</div>
-        ${st.parts.map(b => `<p class="note partrow">${esc(partTxt(b, i.unit).replace(/^a casa/, "A casa"))}${b.kind === "take" ? " de casa" : ""}. Já saiu do total a comprar. <button class="inl" data-act="part-del" data-id="${b.id}">Voltar para as compras</button></p>`).join("")}
+        ${st.parts.map(b => `<p class="note partrow">${esc(partTxt(b, i.unit).replace(/^a casa/, "A casa"))}${pBase(b) === "take" && !pAll(b) ? " de casa" : ""}. ${pAll(b) ? "Não precisa comprar mais." : "Já saiu do total a comprar."} <button class="inl" data-act="part-del" data-id="${b.id}">Voltar para as compras</button></p>`).join("")}
         ${buyCfg(i, { name: true,
           extra: !noBuys && !st.rows.length ? `<button class="btn sm" data-act="buy-add" data-k="i" data-id="${i.id}">${e.qty > 0 ? (isHome(i) ? "Separei só uma parte" : "Comprei só uma parte") : "Registrar valor pago"}</button>` : "",
           mid: `${noBuys || st.rows.length ? buysBlock("i", i, e.qty, i.unit, isHome(i)) : ""}<label class="fld">Observação${area("ingredients", i.id, "note", i.note, "Marca, tipo, onde achar")}</label>`,
@@ -1814,7 +1819,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       const tot = shopping(), rid = el.dataset.key.startsWith("r-") ? el.dataset.key.slice(2) : null;
       const whole = !!rid || el.dataset.key === "shown", todo2 = whole ? b.list : b.list.filter(en => !isDone(en));
       const fw = el.dataset.key === "shown" && ui.tab === "shop" && ui.fWho && ui.fWho !== "-" ? ui.fWho : "";
-      const qtyOf = en => fw && shareOf(en.r, fw) > 0 ? shareOf(en.r, fw) : rid ? S.recipe_items.filter(i => i.recipe_id === rid && i.ingredient_id === en.r.id).reduce((a, i) => a + (Number(i.qty) || 0), 0) : buyState("i", en.r, (tot.get(en.r.id) || {}).qty).T;
+      const qtyOf = en => fw && shareOf(en.r, fw) > 0 ? shareOf(en.r, fw) : rid ? S.recipe_items.filter(i => i.recipe_id === rid && i.ingredient_id === en.r.id).reduce((a, i) => a + (Number(i.qty) || 0), 0) : whole(buyState("i", en.r, (tot.get(en.r.id) || {}).qty).T, en.r.unit);
       const line = en => en.k === "i" ? `- ${en.r.name}: ${fmtQty(qtyOf(en), en.r.unit)}${en.r.buy_hint ? ` (${en.r.buy_hint})` : ""}` : en.k === "r" ? `- ${en.r.name} (pronto)` : en.k === "l" ? `- ${en.r.name}: ${fmtQty(en.r.qty, en.r.unit)} (para ${en.r.rec.name})` : en.k === "p" ? `- ${en.r.name}: ${fmtQty(en.r.qty, en.r.unit)}` : `- ${en.r.item}`;
       const text = `${b.name}\n${todo2.map(line).join("\n")}`;
       (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(`Lista copiada: ${todo2.length} ${todo2.length === 1 ? "item" : "itens"}${whole ? "" : " que faltam"}.`), () => toast("Não foi possível copiar neste navegador."));
@@ -1851,15 +1856,18 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       const sel = box.querySelector("select"), who2 = to === "take" && sel ? sel.value : "";
       if (to === "take" && !who2) return toast("Escolha quem traz.");
       const u0 = snapIng(g);
-      if (el.dataset.v === "qty") {
-        const q = round3(num((box.querySelector(".mvq") || {}).value || "")), st = iState(g);
+      const st0 = iState(g), buyNow = !isHome(g) && !isAtHouse(g), restAll = el.dataset.v === "all" && buyNow && PARTS() && (st0.got > 0 || st0.off > 0);   // já tem compra ou parte: "tudo" vira "tudo o que falta"
+      if (restAll && !(st0.rest > 0)) { ui.mv = null; render(true); return toast("Não falta mais nada desse item."); }
+      if (el.dataset.v === "qty" || el.dataset.v === "qtyall" || restAll) {
+        const all = el.dataset.v === "qtyall", q = restAll ? whole(round3(st0.rest), g.unit) : round3(num((box.querySelector(".mvq") || {}).value || "")), st = st0;
         if (!(q > 0)) return toast("Escreva a quantidade.");
-        if (q > st.rest + EPS) return toast(`Só faltam ${fmtQty(st.rest, g.unit)}. Para tirar tudo das compras, use Tudo.`);
         ui.mv = null;
-        const b = { id: uid(), ingredient_id: g.id, extra_id: null, who: who2, qty: q, paid: 0, pos: nextPos("buys"), kind: to, done: false }; S.buys.push(b); persist("buys", b);
+        const b = { id: uid(), ingredient_id: g.id, extra_id: null, who: who2, qty: q, paid: 0, pos: nextPos("buys"), kind: all ? to + "_all" : to, done: false }; S.buys.push(b); persist("buys", b);
         if (buysOf("i", g.id).length) syncFlag("i", "ingredients", "bought", g); render(true);
-        const left = fmtQty(Math.max(st.rest - q, 0), g.unit);
-        return toast(to === "take" ? `${who2} traz ${fmtQty(q, g.unit)}. Falta comprar ${left}.` : `A casa tem ${fmtQty(q, g.unit)}. Falta comprar ${left}.`, null, undoFor(u0));
+        if (all) return toast(`${to === "take" ? who2 + " traz" : "A casa tem"} ${plainNum(q)}, e isso já resolve. Saiu das compras.`, null, undoFor(u0));
+        // pode passar do que faltava (garrafa inteira, pacote fechado): cobre o resto e o item sai das compras
+        const over = round3(q - st.rest), tail = over > EPS ? `Cobre o que faltava e sobram ${fmtQty(over, g.unit)}.` : over > -EPS ? "Cobre tudo o que faltava." : `Falta comprar ${fmtQty(st.rest - q, g.unit)}.`;
+        return toast(`${to === "take" ? who2 + " traz" : "A casa tem"} ${fmtQty(q, g.unit)}. ${tail}`, null, undoFor(u0));
       }
       ui.mv = null;
       if (to === "take") { g.owner = who2; persistPatch("ingredients", g.id, { owner: who2 }); }
