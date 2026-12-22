@@ -27,7 +27,7 @@
   const whenOf = i => bfCol() ? (isBF(i) && bfLive() ? BF : realWhen(i)) : (WHEN_OLD[i.when_buy] || i.when_buy || "");
   const secOf = i => SEC_OLD[i.sector] || i.sector || "";
   const isFreeze = i => !!i.can_freeze || i.when_buy === "Antecipado, se congelar";
-  const SECTORS = ["Mercearia", "Hortifruti", "Frios e laticínios", "Açougue e peixaria", "Padaria", "Bebidas", "Congelados", "Casa e descartáveis"];
+  const SECTORS = ["Mercearia", "Temperos", "Liberdade", "Hortifruti", "Frios e laticínios", "Açougue e peixaria", "Padaria", "Bebidas", "Congelados", "Casa e descartáveis"];
 
   const HOME = "Alguém leva pronto";
   const isHome = i => !!i.from_home || i.when_buy === HOME;
