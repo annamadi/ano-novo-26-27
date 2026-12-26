@@ -1820,7 +1820,7 @@ ${r.block === CAFE ? `<p class="note">Entra nas compras enquanto houver algum di
       const allOf = !!rid || el.dataset.key === "shown", todo2 = allOf ? b.list : b.list.filter(en => !isDone(en));
       const fw = el.dataset.key === "shown" && ui.tab === "shop" && ui.fWho && ui.fWho !== "-" ? ui.fWho : "";
       const qtyOf = en => fw && shareOf(en.r, fw) > 0 ? shareOf(en.r, fw) : rid ? S.recipe_items.filter(i => i.recipe_id === rid && i.ingredient_id === en.r.id).reduce((a, i) => a + (Number(i.qty) || 0), 0) : whole(buyState("i", en.r, (tot.get(en.r.id) || {}).qty).T, en.r.unit);
-      const line = en => en.k === "i" ? `- ${en.r.name}: ${fmtQty(qtyOf(en), en.r.unit)}${en.r.buy_hint ? ` (${en.r.buy_hint})` : ""}` : en.k === "r" ? `- ${en.r.name} (pronto)` : en.k === "l" ? `- ${en.r.name}: ${fmtQty(en.r.qty, en.r.unit)} (para ${en.r.rec.name})` : en.k === "p" ? `- ${en.r.name}: ${fmtQty(en.r.qty, en.r.unit)}` : `- ${en.r.item}`;
+      const line = en => en.k === "i" ? `- ${en.r.name}: ${fmtQty(qtyOf(en), en.r.unit)}` : en.k === "r" ? `- ${en.r.name} (pronto)` : en.k === "l" ? `- ${en.r.name}: ${fmtQty(en.r.qty, en.r.unit)} (para ${en.r.rec.name})` : en.k === "p" ? `- ${en.r.name}: ${fmtQty(en.r.qty, en.r.unit)}` : `- ${en.r.item}`;
       const text = `${b.name}\n${todo2.map(line).join("\n")}`;
       (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(`Lista copiada: ${todo2.length} ${todo2.length === 1 ? "item" : "itens"}${allOf ? "" : " que faltam"}.`), () => toast("Não foi possível copiar neste navegador."));
     }
